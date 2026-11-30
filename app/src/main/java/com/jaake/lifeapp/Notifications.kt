@@ -8,8 +8,9 @@ import android.media.RingtoneManager
 
 object Notifications {
     const val CHANNEL_ALARM = "alarm"
+    const val CHANNEL_REMINDER = "reminder"
+    const val CHANNEL_PINNED = "pinned"
     const val CHANNEL_SYNC_TEST = "sync_test"
-    const val ID_ALARM = 1001
     const val ID_SYNC_TEST = 2001
 
     fun ensureChannels(context: Context) {
@@ -18,7 +19,7 @@ object Notifications {
         val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val alarm = NotificationChannel(CHANNEL_ALARM, "鬧鐘", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "準時響的鬧鐘與提醒"
+            description = "鬧鐘類項目：全螢幕、鈴聲響到按停止"
             setSound(
                 alarmSound,
                 AudioAttributes.Builder()
@@ -31,12 +32,23 @@ object Notifications {
             setBypassDnd(true)
         }
 
+        val reminder = NotificationChannel(CHANNEL_REMINDER, "提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "任務、行程、記事的提醒"
+            enableVibration(true)
+        }
+
+        val pinned = NotificationChannel(CHANNEL_PINNED, "釘在通知欄", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "釘選的記事常駐在通知欄與鎖定畫面"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            setShowBadge(false)
+        }
+
         val syncTest = NotificationChannel(
             CHANNEL_SYNC_TEST, "同步訊號（測試用）", NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "第 0 階段測試：收到 FCM 同步訊號時顯示，用來量延遲。正式版不會有。"
+            description = "收到 FCM 同步訊號時顯示，用來量延遲；可在設定頁關閉。"
         }
 
-        nm.createNotificationChannels(listOf(alarm, syncTest))
+        nm.createNotificationChannels(listOf(alarm, reminder, pinned, syncTest))
     }
 }

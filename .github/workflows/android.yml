@@ -53,13 +53,13 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
-          mv app/build/outputs/apk/release/app-release.apk "lifeapp-poc-${VERSION_CODE}.apk"
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk "lifeapp-${VERSION_CODE}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lifeapp-poc-${{ github.run_number }}
-          path: lifeapp-poc-*.apk
+          name: lifeapp-${{ github.run_number }}
+          path: lifeapp-*.apk
 
       # 推到 main 或手動執行時，發一個 Release，手機瀏覽器直接點連結下載
       - name: 發布到 GitHub Releases
@@ -68,8 +68,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="poc-${{ github.run_number }}"
-          gh release create "$TAG" lifeapp-poc-*.apk \
-            --title "第 0 階段 PoC #${{ github.run_number }}" \
+          gh release create "$TAG" lifeapp-*.apk \
+            --title "生活 APP #${{ github.run_number }}" \
             --notes "commit ${GITHUB_SHA::7}" \
             --target "$GITHUB_SHA" \
             --prerelease

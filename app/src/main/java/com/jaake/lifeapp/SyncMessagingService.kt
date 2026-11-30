@@ -6,10 +6,11 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.jaake.lifeapp.sync.SyncScheduler
 
 /**
  * 接收 FCM 靜默訊號（data-only message，只帶資料、不自動跳通知）。
- * 第 0 階段只記錄「何時收到、延遲多久、優先權有沒有被降級」，還不做真正的同步。
+ * 收到後排一次同步，並記錄延遲與優先權有沒有被降級。
  */
 class SyncMessagingService : FirebaseMessagingService() {
 
@@ -30,10 +31,10 @@ class SyncMessagingService : FirebaseMessagingService() {
             "📩 $type from $source${if (change.isNotEmpty()) "($change)" else ""}，延遲 $latency，優先權 $prio"
         )
 
-        if (Store.prefs(this).getBoolean(Store.KEY_SHOW_SYNC_NOTICE, true)) {
+        if (Store.prefs(this).getBoolean(Store.KEY_SHOW_SYNC_NOTICE, false)) {
             showTestNotice("收到同步訊號：延遲 $latency", "來源 $source，優先權 $prio")
         }
-        // TODO 第 1 階段：在這裡觸發與 Google Sheets 的同步（WorkManager）
+        if (type == "sync") SyncScheduler.requestSync(this)
     }
 
     override fun onNewToken(token: String) {

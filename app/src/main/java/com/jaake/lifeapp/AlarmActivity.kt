@@ -11,11 +11,14 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.jaake.lifeapp.reminder.ReminderScheduler
 
 /** 鎖定畫面上也會顯示的鬧鐘畫面，按「停止」關掉鈴聲。 */
 class AlarmActivity : Activity() {
     companion object {
         const val EXTRA_FIRED_AT = "fired_at"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_NOTIFICATION_ID = "notification_id"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,7 +37,7 @@ class AlarmActivity : Activity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        val scheduled = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L)
+        val scheduled = intent.getLongExtra(ReminderScheduler.EXTRA_SCHEDULED_AT, 0L)
         val fired = intent.getLongExtra(EXTRA_FIRED_AT, 0L)
         val diff = (fired - scheduled) / 1000.0
 
@@ -44,7 +47,7 @@ class AlarmActivity : Activity() {
             setPadding(48, 48, 48, 48)
         }
         root.addView(TextView(this).apply {
-            text = "⏰ 鬧鐘"
+            text = "⏰ " + (intent.getStringExtra(EXTRA_TITLE) ?: "鬧鐘")
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
             gravity = Gravity.CENTER
         })
@@ -58,7 +61,8 @@ class AlarmActivity : Activity() {
             text = "停止"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
             setOnClickListener {
-                getSystemService(NotificationManager::class.java).cancel(Notifications.ID_ALARM)
+                getSystemService(NotificationManager::class.java)
+                    .cancel(intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0))
                 finish()
             }
         })

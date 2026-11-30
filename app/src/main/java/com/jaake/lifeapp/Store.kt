@@ -12,23 +12,24 @@ import java.time.format.DateTimeFormatter
  */
 object Store {
     private const val PREFS = "poc"
-    const val KEY_ALARM_AT = "alarm_at"
     const val KEY_ALARM_LOG = "alarm_log"
+    const val KEY_SYNC_LOG = "sync_log"
     const val KEY_FCM_LOG = "fcm_log"
     const val KEY_FCM_TOKEN = "fcm_token"
     const val KEY_TOPIC_OK = "topic_ok"
     const val KEY_SHOW_SYNC_NOTICE = "show_sync_notice"
     private const val MAX_LOG_LINES = 100
 
+    fun stringSet(context: Context, key: String): Set<String> =
+        prefs(context).getStringSet(key, emptySet()).orEmpty().toSet()
+
+    fun putStringSet(context: Context, key: String, value: Set<String>) {
+        prefs(context).edit().putStringSet(key, value).apply()
+    }
+
     fun prefs(context: Context): SharedPreferences =
         context.createDeviceProtectedStorageContext()
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-    fun alarmAt(context: Context): Long = prefs(context).getLong(KEY_ALARM_AT, 0L)
-
-    fun setAlarmAt(context: Context, at: Long) {
-        prefs(context).edit().putLong(KEY_ALARM_AT, at).apply()
-    }
 
     fun appendLog(context: Context, key: String, line: String) {
         val p = prefs(context)
@@ -42,7 +43,7 @@ object Store {
     fun log(context: Context, key: String): String = prefs(context).getString(key, "").orEmpty()
 
     fun clearLogs(context: Context) {
-        prefs(context).edit().remove(KEY_ALARM_LOG).remove(KEY_FCM_LOG).apply()
+        prefs(context).edit().remove(KEY_ALARM_LOG).remove(KEY_FCM_LOG).remove(KEY_SYNC_LOG).apply()
     }
 
     private val formatter: DateTimeFormatter =
