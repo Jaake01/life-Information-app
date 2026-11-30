@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+# Firebase 設定檔與簽章金鑰不進 repo，由 GitHub Secrets 提供
+app/google-services.json
+*.jks
+*.keystore

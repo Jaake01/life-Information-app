@@ -1,0 +1,52 @@
+package com.jaake.lifeapp
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * 本機小型儲存。放在 device-protected storage（裝置加密儲存區），
+ * 這樣重開機後「還沒解鎖」時，BootReceiver 也讀得到要重排的鬧鐘。
+ */
+object Store {
+    private const val PREFS = "poc"
+    const val KEY_ALARM_AT = "alarm_at"
+    const val KEY_ALARM_LOG = "alarm_log"
+    const val KEY_FCM_LOG = "fcm_log"
+    const val KEY_FCM_TOKEN = "fcm_token"
+    const val KEY_TOPIC_OK = "topic_ok"
+    const val KEY_SHOW_SYNC_NOTICE = "show_sync_notice"
+    private const val MAX_LOG_LINES = 100
+
+    fun prefs(context: Context): SharedPreferences =
+        context.createDeviceProtectedStorageContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun alarmAt(context: Context): Long = prefs(context).getLong(KEY_ALARM_AT, 0L)
+
+    fun setAlarmAt(context: Context, at: Long) {
+        prefs(context).edit().putLong(KEY_ALARM_AT, at).apply()
+    }
+
+    fun appendLog(context: Context, key: String, line: String) {
+        val p = prefs(context)
+        val old = p.getString(key, "").orEmpty()
+        val lines = (listOf("${fmt(System.currentTimeMillis())}  $line") + old.lines())
+            .filter { it.isNotBlank() }
+            .take(MAX_LOG_LINES)
+        p.edit().putString(key, lines.joinToString("\n")).apply()
+    }
+
+    fun log(context: Context, key: String): String = prefs(context).getString(key, "").orEmpty()
+
+    fun clearLogs(context: Context) {
+        prefs(context).edit().remove(KEY_ALARM_LOG).remove(KEY_FCM_LOG).apply()
+    }
+
+    private val formatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
+
+    fun fmt(millis: Long): String = formatter.format(Instant.ofEpochMilli(millis))
+}
