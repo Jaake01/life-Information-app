@@ -33,7 +33,7 @@ GitHub Actions ─┘               │                          ^
 
 | 分頁 | 用途 | 主要欄位 |
 | --- | --- | --- |
-| items | 記事、任務、行程、鬧鐘全放這裡 | id、type（note / task / event / alarm）、title、body、tags、start_at、end_at、all_day、remind_at、repeat（RRULE 重複規則，例：FREQ=WEEKLY;BYDAY=MO）、done、pinned（釘在通知欄）、source（app / claude / actions）、feed_id、updated_at、deleted |
+| items | 記事、任務、行程、鬧鐘全放這裡 | id、type（note / task / event / alarm）、title、body、tags、start_at、end_at、all_day、remind_at、repeat（RRULE 重複規則，例：FREQ=WEEKLY;BYDAY=MO）、done、pinned（釘在通知欄）、source（app / claude / actions）、feed_id、created_at、updated_at、deleted |
 | feed | 抓到的演唱會與特價消息 | id、kind（concert / deal）、dedupe_key（去重用）、title、artist_or_brand、venue、event_date、sale_start、deal_start、deal_end、price、url、source_name、first_seen、stage（new / news_sent / start_sent）、updated_at、deleted |
 | mutes | 「沒興趣」封鎖清單 | id、scope（event / artist / brand）、value、created_at、updated_at、deleted |
 | watch | 要追蹤的來源與關鍵字 | id、kind、keyword（例：三商巧福）、region（雙北）、enabled、updated_at、deleted |
@@ -109,12 +109,16 @@ Sheets 一有變動，就送一則靜默訊號叫手機馬上同步；手機同�
 - 社群測試回報：可安裝的 onChange 觸發器能偵測到透過 Sheets API 的修改，但也有人回報不會觸發，說法不一。https://gist.github.com/tanaikech/5388797761cb92cf1fe325e939c10b25 、https://groups.google.com/g/google-apps-script-community/c/Hjhhe1NtWYQ
 - ntfy 文件提到，FCM 是 Google 官方認可、推播到 Android 的方式。https://docs.ntfy.sh/subscribe/phone
 
-**待驗證（第一階段就要測）**
+**第 0 階段實測（2026-11-30，Xiaomi 2407FPN8EG，Android 16）**
 
-- Claude Project 透過連接器寫入 Sheets 時，onChange 會不會觸發。
-- 不會的話的備案：Apps Script 改用定時觸發器，每幾分鐘檢查檔案最後修改時間，有變就發訊號。最短間隔和每日執行額度還沒查。
+- 透過 Sheets API 寫入（Claude 的 Google Sheets 連接器新增一列）會觸發可安裝的 onChange，changeType 是 INSERT_ROW；寫入到觸發約 3～4 秒，手機隨後收到訊號。定時檢查的備案目前用不到，程式保留但不安裝。
+- 手動編輯試算表會觸發 onChange（EDIT），手機收到訊號的延遲 0.8～0.9 秒，優先權維持「高」，沒有被降級。
+
+**待驗證**
+
+- Claude Project 的連接器是否和上面測試用的連接器一樣走 Sheets API；預期相同，第 1 階段實際用 Claude Project 寫入時順便確認。
+- 小米手機在省電模式、清背景、長時間鎖螢幕（Doze）下，收 FCM 訊號會不會延遲。
 - FCM 是否免費、有沒有用量上限，還沒查。
-- 小米手機在省電模式下，收 FCM 訊號會不會延遲。
 
 ## Claude 管理行程的寫入規範
 
@@ -127,7 +131,7 @@ Sheets 一有變動，就送一則靜默訊號叫手機馬上同步；手機同�
 5. 時間一律寫成 +08:00 的 ISO 8601；沒說幾點的行程，`all_day` 填 TRUE。
 6. 寫入前先把要寫的內容列給使用者確認；寫完回報實際寫了哪幾列。
 
-建議：叫 Claude 新增的提醒，至少留幾分鐘給同步。上一節的待驗證項目測完以後，再把這個數字寫死。
+建議：叫 Claude 新增的提醒，至少留 2 分鐘給同步。第 0 階段實測從寫入到手機收到訊號只要幾秒；2 分鐘是留給網路不穩和手機同步的餘裕，省電情境測完再調整。
 
 ## 開發階段與驗收
 
