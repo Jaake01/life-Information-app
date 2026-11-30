@@ -83,7 +83,7 @@ APP 首頁的「1. 權限狀態」會幫你檢查大部分項目，並有按鈕�
 
 產生簽章金鑰有兩種方式，選一種：
 
-- **方式 1（最簡單）**：跟 Claude 說「幫我產生簽章金鑰並設定到 Secrets」，由 Claude 在雲端環境產生並直接寫入 repo Secrets，你不用碰任何指令。
+- **方式 1（最簡單）**：跟 Claude 說「幫我產生簽章金鑰」，由 Claude 在雲端環境產生，交給你 `release.jks` 和四個 Secret 值的文字檔；你再把文字檔內容貼進上表的四個 Secrets（Claude 的雲端環境無法直接寫入 GitHub Secrets）。
 - **方式 2（自己做）**：在有 Java 的電腦上執行：
 
 ```bash
