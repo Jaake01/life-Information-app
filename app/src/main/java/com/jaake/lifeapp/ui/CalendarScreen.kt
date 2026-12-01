@@ -167,7 +167,7 @@ private fun MonthView(items: List<Item>, selected: LocalDate, onDayClick: (Local
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 1.dp)
-                                    .background(typeColor(o.item.type).copy(alpha = 0.85f), RoundedCornerShape(3.dp))
+                                    .background(itemColor(o.item).copy(alpha = 0.85f), RoundedCornerShape(3.dp))
                                     .padding(horizontal = 2.dp),
                                 color = androidx.compose.ui.graphics.Color.White,
                                 fontSize = 10.sp,
@@ -181,9 +181,9 @@ private fun MonthView(items: List<Item>, selected: LocalDate, onDayClick: (Local
             }
         }
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Item.TYPE_LABELS.forEach { (type, label) ->
+            (Item.TYPE_LABELS.map { (type, label) -> typeColor(type) to label } + (dealColor to "特價")).forEach { (color, label) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(10.dp).height(10.dp).background(typeColor(type), RoundedCornerShape(2.dp)))
+                    Box(Modifier.width(10.dp).height(10.dp).background(color, RoundedCornerShape(2.dp)))
                     Text(" $label", style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -208,7 +208,7 @@ private fun OccurrenceRow(o: Occurrence, onOpen: (Item) -> Unit) {
         Modifier.fillMaxWidth().clickable { onOpen(o.item) }.padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(4.dp).height(36.dp).background(typeColor(o.item.type), RoundedCornerShape(2.dp)))
+        Box(Modifier.width(4.dp).height(36.dp).background(itemColor(o.item), RoundedCornerShape(2.dp)))
         Column(Modifier.padding(start = 10.dp)) {
             Text(o.item.displayTitle, style = MaterialTheme.typography.bodyLarge)
             val time = if (o.item.allDay) "整天" else buildString {

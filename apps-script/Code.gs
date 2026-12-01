@@ -1,5 +1,6 @@
 /**
- * 第 0 階段技術驗證：Google Sheets 有變動 → 發 FCM 靜默訊號叫手機同步。
+ * Google Sheets 有變動 → 發 FCM 靜默訊號叫手機同步（第 0 階段起）。
+ * 第 2 階段起也負責發「資訊通知」（sendFcm_，由 Api.gs 的 feed_write 呼叫）。
  *
  * 設定方式見 docs/PHASE0_SETUP.md。需要的「指令碼屬性」(Script Properties)：
  *   FCM_SERVICE_ACCOUNT_JSON  Firebase 服務帳戶金鑰 JSON 的完整內容
@@ -97,22 +98,30 @@ function sendSyncSignal_(source, changeType, force) {
     lock.releaseLock();
   }
 
+  sendFcm_({
+    type: 'sync',
+    ts: String(Date.now()),
+    source: source,
+    change: String(changeType)
+  }, 'sync');
+}
+
+/**
+ * 發一則只帶資料的 FCM 訊息給所有裝了 APP 的手機（topic）。
+ * 只放 data、不放 notification → 由 APP 自己決定要不要跳通知、跳什麼。
+ * collapseKey：手機離線時，同一個 key 的多則訊息只保留最後一則。
+ */
+function sendFcm_(data, collapseKey) {
   const sa = getServiceAccount_();
   const url = 'https://fcm.googleapis.com/v1/projects/' + sa.project_id + '/messages:send';
   const body = {
     message: {
       topic: FCM_TOPIC,
-      // 只放 data、不放 notification → 靜默訊號，由 APP 自己決定要做什麼
-      data: {
-        type: 'sync',
-        ts: String(Date.now()),
-        source: source,
-        change: String(changeType)
-      },
+      data: data,
       android: {
         priority: 'HIGH',      // 高優先權才能在休眠（Doze）時馬上叫醒手機
-        collapse_key: 'sync',  // 手機離線時多則訊號合併成一則
-        ttl: '3600s'
+        collapse_key: collapseKey,
+        ttl: '86400s'
       }
     }
   };
@@ -127,7 +136,7 @@ function sendSyncSignal_(source, changeType, force) {
   if (code !== 200) {
     throw new Error('FCM 發送失敗 HTTP ' + code + '：' + res.getContentText());
   }
-  console.log('FCM 已送出（%s / %s）：%s', source, changeType, res.getContentText());
+  console.log('FCM 已送出（%s）：%s', data.type, res.getContentText());
 }
 
 function getServiceAccount_() {
