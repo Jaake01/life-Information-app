@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -27,9 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.jaake.lifeapp.MainActivity
+import com.jaake.lifeapp.data.FeedActions
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
+import org.json.JSONObject
 import java.time.LocalDate
 
 private data class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
@@ -38,6 +42,7 @@ private val TABS = listOf(
     Tab("記事", Icons.Filled.Edit),
     Tab("待辦", Icons.Filled.CheckCircle),
     Tab("行事曆", Icons.Filled.DateRange),
+    Tab("資訊", Icons.Filled.Notifications),
     Tab("設定", Icons.Filled.Settings),
 )
 
@@ -47,7 +52,11 @@ fun LifeApp() {
     val context = LocalContext.current
     val items by Repo.items.collectAsState()
     val pending by Repo.pending.collectAsState()
+    val feed by Repo.feed.collectAsState()
+    val mutes by Repo.mutes.collectAsState()
     val openRequest by MainActivity.openRequest.collectAsState()
+    val tabRequest by MainActivity.tabRequest.collectAsState()
+    val addFeedRequest by MainActivity.addFeedRequest.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var calendarDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
@@ -56,6 +65,18 @@ fun LifeApp() {
         openRequest?.let { id ->
             Repo.get(context, id)?.let { editing = it }
             MainActivity.openRequest.value = null
+        }
+    }
+    LaunchedEffect(tabRequest) {
+        tabRequest?.let { tab = it.coerceIn(0, TABS.lastIndex); MainActivity.tabRequest.value = null }
+    }
+    LaunchedEffect(addFeedRequest) {
+        addFeedRequest?.let { json ->
+            runCatching { FeedEntry.fromJson(JSONObject(json)) }.getOrNull()?.let { f ->
+                // 同步後本機可能已有完整的消息資料（含日期），優先用它
+                editing = FeedActions.calendarItemFor(context, feed.firstOrNull { it.id == f.id } ?: f)
+            }
+            MainActivity.addFeedRequest.value = null
         }
     }
 
@@ -107,6 +128,7 @@ fun LifeApp() {
                 onSelect = { calendarDate = it.toString() },
                 onOpen = { editing = it },
             )
+            3 -> FeedScreen(feed, mutes, items, m, onOpenItem = { editing = it })
             else -> SettingsScreen(m)
         }
     }

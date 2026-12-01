@@ -3,9 +3,9 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', 'apps-script/**', '**.md']
+    paths-ignore: ['docs/**', 'apps-script/**', 'scrapers/**', '.github/workflows/deals.yml', '**.md']
   pull_request:
-    paths-ignore: ['docs/**', 'apps-script/**', '**.md']
+    paths-ignore: ['docs/**', 'apps-script/**', 'scrapers/**', '.github/workflows/deals.yml', '**.md']
   workflow_dispatch:
 
 permissions:

@@ -18,11 +18,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_ID = "open_id"
+        const val EXTRA_OPEN_TAB = "open_tab"
+        /** 從通知按「加入行事曆」：帶一則消息的 JSON，打開預填好的新行程 */
+        const val EXTRA_ADD_FEED = "add_feed"
+        const val TAB_FEED = 3
         const val FCM_TOPIC = "sync"
         private const val REQ_NOTIF = 10
 
         /** 從通知點進來要打開的那一筆 */
         val openRequest = MutableStateFlow<String?>(null)
+
+        /** 從通知點進來要切到的分頁 */
+        val tabRequest = MutableStateFlow<Int?>(null)
+
+        /** 從通知按「加入行事曆」的那則消息 */
+        val addFeedRequest = MutableStateFlow<String?>(null)
 
         /** 每次回到前景 +1，讓設定頁重新檢查權限狀態 */
         val resumeTick = MutableStateFlow(0)
@@ -57,6 +67,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent?.getStringExtra(EXTRA_OPEN_ID)?.let { openRequest.value = it }
+        intent?.getStringExtra(EXTRA_ADD_FEED)?.let { addFeedRequest.value = it }
+        if (intent?.hasExtra(EXTRA_OPEN_TAB) == true) tabRequest.value = intent.getIntExtra(EXTRA_OPEN_TAB, 0)
     }
 
     private fun initFcm() {

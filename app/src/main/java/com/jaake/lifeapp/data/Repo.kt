@@ -16,6 +16,14 @@ object Repo {
     private val _conflicts = MutableStateFlow<List<Db.Conflict>>(emptyList())
     val conflicts: StateFlow<List<Db.Conflict>> = _conflicts
 
+    private val _feed = MutableStateFlow<List<FeedEntry>>(emptyList())
+    /** 資訊卡片（特價、之後的演唱會） */
+    val feed: StateFlow<List<FeedEntry>> = _feed
+
+    private val _mutes = MutableStateFlow<List<Mute>>(emptyList())
+    /** 沒興趣清單：試算表上的，加上還沒送出的 */
+    val mutes: StateFlow<List<Mute>> = _mutes
+
     private val _pending = MutableStateFlow(0)
     /** 還沒同步上去的筆數 */
     val pending: StateFlow<Int> = _pending
@@ -26,6 +34,8 @@ object Repo {
         _items.value = rows.map { it.item }.filter { !it.deleted }
         _pending.value = rows.count { it.dirty }
         _conflicts.value = db.conflicts()
+        _feed.value = db.feed()
+        _mutes.value = db.mutes() + db.outbox().map { Mute.fromJson(it) }
     }
 
     fun newItem(type: String) = Item(id = UUID.randomUUID().toString(), type = type)
@@ -33,6 +43,12 @@ object Repo {
     fun get(context: Context, id: String): Item? = Db.get(context).get(id)?.item
 
     fun save(context: Context, item: Item) {
+        saveQuietly(context, item)
+        afterChange(context)
+    }
+
+    /** 存檔但不重排提醒（一次改很多筆時用，最後自己呼叫 afterChange） */
+    fun saveQuietly(context: Context, item: Item) {
         val db = Db.get(context)
         val existing = db.get(item.id)
         val now = Times.nowIso()
@@ -42,7 +58,6 @@ object Repo {
             source = if (existing == null) "app" else item.source.ifBlank { "app" },
         )
         db.put(toSave, dirty = true, base = existing?.base)
-        afterChange(context)
     }
 
     /** 刪除只設 deleted=TRUE，不真的刪列。 */

@@ -11,6 +11,7 @@ object Notifications {
     const val CHANNEL_REMINDER = "reminder"
     const val CHANNEL_PINNED = "pinned"
     const val CHANNEL_SYNC_TEST = "sync_test"
+    const val CHANNEL_FEED = "feed"
     const val ID_SYNC_TEST = 2001
 
     fun ensureChannels(context: Context) {
@@ -49,6 +50,11 @@ object Notifications {
             description = "收到 FCM 同步訊號時顯示，用來量延遲；可在設定頁關閉。"
         }
 
-        nm.createNotificationChannels(listOf(alarm, reminder, pinned, syncTest))
+        val feed = NotificationChannel(CHANNEL_FEED, "資訊通知（特價、演唱會）", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "抓到新的特價或演唱會消息時通知（開始當天的提醒走「提醒」頻道）"
+            enableVibration(true)
+        }
+
+        nm.createNotificationChannels(listOf(alarm, reminder, pinned, syncTest, feed))
     }
 }

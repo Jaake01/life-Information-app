@@ -31,3 +31,9 @@ fun typeColor(type: String): Color = when (type) {
     Item.TYPE_ALARM -> Color(0xFFE53935)
     else -> Color(0xFF8E24AA)
 }
+
+/** 特價期間（由資訊消息建立的行程）在行事曆上的顏色 */
+val dealColor = Color(0xFF2E7D32)
+
+/** 行事曆上的顏色：特價行程用綠色，其他依類別 */
+fun itemColor(item: Item): Color = if (item.feedId.isNotBlank()) dealColor else typeColor(item.type)

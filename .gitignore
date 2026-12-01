@@ -9,3 +9,4 @@ captures/
 app/google-services.json
 *.jks
 *.keystore
+__pycache__/

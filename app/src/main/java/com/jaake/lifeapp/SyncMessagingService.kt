@@ -35,6 +35,10 @@ class SyncMessagingService : FirebaseMessagingService() {
             showTestNotice("收到同步訊號：延遲 $latency", "來源 $source，優先權 $prio")
         }
         if (type == "sync") SyncScheduler.requestSync(this)
+        if (type == "feed") {
+            FeedNotifier.show(this, data)
+            SyncScheduler.requestSync(this)
+        }
     }
 
     override fun onNewToken(token: String) {

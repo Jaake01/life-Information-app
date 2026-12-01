@@ -3,7 +3,9 @@ package com.jaake.lifeapp.sync
 import android.content.Context
 import com.jaake.lifeapp.Store
 import com.jaake.lifeapp.data.Db
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
+import com.jaake.lifeapp.data.Mute
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 雙向同步：先把本機改過的推上去，再把試算表整份拉下來合併。
+ * 雙向同步：先把本機改過的推上去，再送出「沒興趣」請求，最後把試算表整份拉下來合併。
  * 衝突規則：同一筆兩邊都改過，以 updated_at 較晚的為準；被蓋掉的版本存進衝突紀錄。
  */
 object SyncEngine {
@@ -51,9 +53,12 @@ object SyncEngine {
                 pushed += r.first
                 conflicts += r.second
             }
+            // 「沒興趣」請求放在 items 之後送：本機先刪掉的行程已經上傳，試算表那邊就不會再刪一次而產生衝突
+            val muted = sendOutbox(api, db)
             val pulled = pull(api, db)
             val msg = buildString {
                 append("成功：上傳 $pushed 筆，試算表共 $pulled 筆")
+                if (muted > 0) append("，送出沒興趣 $muted 筆")
                 if (conflicts > 0) append("，衝突 $conflicts 筆（見衝突紀錄）")
             }
             Store.appendLog(context, Store.KEY_SYNC_LOG, msg)
@@ -104,8 +109,29 @@ object SyncEngine {
         return results.length() to conflicts
     }
 
+    private fun sendOutbox(api: ApiClient, db: Db): Int {
+        var sent = 0
+        db.outbox().forEach { m ->
+            api.call("mute") {
+                put("id", m.optString("id"))
+                put("scope", m.optString("scope"))
+                put("value", m.optString("value"))
+                put("feed_id", m.optString("feed_id"))
+            }
+            db.removeOutbox(m.optString("id"))
+            sent++
+        }
+        return sent
+    }
+
     private fun pull(api: ApiClient, db: Db): Int {
         val res = api.call("pull")
+        // 第 2 階段的 Apps Script 才有 feed／mutes；舊版沒有就保留本機的
+        if (res.has("feed") && res.has("mutes")) {
+            val feed = res.getJSONArray("feed").let { a -> (0 until a.length()).map { FeedEntry.fromJson(a.getJSONObject(it)) } }
+            val mutes = res.getJSONArray("mutes").let { a -> (0 until a.length()).map { Mute.fromJson(a.getJSONObject(it)) } }
+            db.replaceFeedAndMutes(feed.filter { it.id.isNotBlank() }, mutes.filter { it.id.isNotBlank() })
+        }
         val arr = res.optJSONArray("rows") ?: JSONArray()
         val serverIds = HashSet<String>()
         for (i in 0 until arr.length()) {

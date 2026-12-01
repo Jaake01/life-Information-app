@@ -50,6 +50,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".FeedActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".BootReceiver"
             android:directBootAware="true"
             android:exported="true">
