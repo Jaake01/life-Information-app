@@ -37,6 +37,22 @@ class Db private constructor(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
+    /**
+     * 「先讀再寫」的動作都包在這裡：畫面儲存和背景同步在不同執行緒，
+     * 沒有鎖的話，同步剛讀完、使用者剛好存檔，就會被同步寫回的舊資料蓋掉。
+     */
+    fun <T> transaction(block: () -> T): T = synchronized(this) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val r = block()
+            db.setTransactionSuccessful()
+            r
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun all(): List<Row> = readableDatabase.rawQuery("SELECT json, dirty, base FROM items", null).use { c ->
         buildList {
             while (c.moveToNext()) {
@@ -89,6 +105,9 @@ class Db private constructor(context: Context) :
     }
 
     companion object {
+        /** 測試用：關掉目前的連線，下次 get 重新開檔 */
+        internal fun resetForTest() = synchronized(this) { instance?.close(); instance = null }
+
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db =
             instance ?: synchronized(this) { instance ?: Db(context.applicationContext).also { instance = it } }

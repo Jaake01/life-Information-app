@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">生活 APP</string>
+    <string name="shortcut_task">新增待辦</string>
+    <string name="shortcut_note">新增記事</string>
+    <string name="shortcut_event">新增行程</string>
+    <string name="widget_name">今天</string>
+    <string name="widget_description">今天的行程與待辦</string>
+    <string name="widget_empty">今天沒有安排</string>
+    <string name="widget_add">快速新增</string>
 </resources>

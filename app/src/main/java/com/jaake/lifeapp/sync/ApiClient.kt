@@ -14,7 +14,11 @@ import java.util.concurrent.TimeUnit
  */
 class ApiClient(private val url: String, private val key: String) {
 
-    class ApiException(message: String) : IOException(message)
+    /** 暫時性的問題（網路、伺服器忙線），稍後重試可能會好 */
+    class RetryableException(message: String) : IOException(message)
+
+    /** 設定錯誤（金鑰不對、部署權限不對），重試也沒用，要使用者處理 */
+    class ApiException(message: String) : Exception(message)
 
     fun call(action: String, extra: JSONObject.() -> Unit = {}): JSONObject {
         val body = JSONObject().put("key", key).put("action", action).apply(extra)
@@ -24,14 +28,22 @@ class ApiClient(private val url: String, private val key: String) {
             .build()
         client.newCall(req).execute().use { res ->
             val text = res.body?.string().orEmpty()
-            if (!res.isSuccessful) throw ApiException("HTTP ${res.code}：${text.take(200)}")
+            if (!res.isSuccessful) {
+                val msg = "HTTP ${res.code}：${text.take(200)}"
+                if (res.code >= 500 || res.code == 429) throw RetryableException(msg)
+                throw ApiException(if (res.code == 404) "找不到這個網址，請檢查是不是部署後的 /exec 網址" else msg)
+            }
             val json = try {
                 JSONObject(text)
             } catch (e: Exception) {
                 // 部署權限不對時，Google 會回一個 HTML 登入頁
-                throw ApiException("回應不是 JSON（檢查部署的「誰可以存取」是否為所有人）：${text.take(120)}")
+                throw RetryableException("回應不是 JSON（檢查部署的「誰可以存取」是否為所有人）：${text.take(120)}")
             }
-            if (!json.optBoolean("ok")) throw ApiException(json.optString("error", "未知錯誤"))
+            if (!json.optBoolean("ok")) {
+                val err = json.optString("error", "未知錯誤")
+                if (err.contains("金鑰") || err.contains("API_KEY")) throw ApiException(err)
+                throw RetryableException(err)
+            }
             return json
         }
     }

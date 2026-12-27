@@ -53,7 +53,8 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          # 畫面測試需要的 ui-test-manifest 只放在 debug，所以測 debug、發 release
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
           mv app/build/outputs/apk/release/app-release.apk "lifeapp-${VERSION_CODE}.apk"
 
       - uses: actions/upload-artifact@v4
@@ -67,7 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="poc-${{ github.run_number }}"
+          TAG="v0.2.${{ github.run_number }}"
           gh release create "$TAG" lifeapp-*.apk \
             --title "生活 APP #${{ github.run_number }}" \
             --notes "commit ${GITHUB_SHA::7}" \

@@ -18,8 +18,14 @@
  */
 
 const DATA_SHEET = 'items';
-// 這些欄位一律存成純文字，避免試算表把 ISO 時間自動轉成日期
-const TEXT_COLUMNS = ['id', 'start_at', 'end_at', 'remind_at', 'repeat', 'created_at', 'updated_at'];
+// 這些欄位一律存成純文字。不這樣做的話，試算表會自作主張改內容：
+// ISO 時間和「1/2」變成日期、「0912345678」開頭的 0 不見、「=」開頭被當成公式。
+const TEXT_COLUMNS = [
+  'id', 'title', 'body', 'tags', 'start_at', 'end_at', 'remind_at', 'repeat',
+  'source', 'feed_id', 'created_at', 'updated_at', 'color'
+];
+// 後來版本才加的欄位；試算表沒有的話，第一次寫入時自動補在最右邊
+const EXTRA_COLUMNS = ['color'];
 const BOOL_COLUMNS = ['all_day', 'done', 'pinned', 'deleted'];
 const TZ = 'Asia/Taipei';
 
@@ -55,11 +61,23 @@ function doGet() {
 function generateApiKey() {
   const key = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   PropertiesService.getScriptProperties().setProperty('API_KEY', key);
+  ensureColumns_(sheet_());
   formatTextColumns();
   console.log('API_KEY 已設定：%s', key);
 }
 
-/** 把時間類欄位設成純文字格式（Claude 用連接器寫入時也不會被轉成日期）。 */
+/** 補上缺少的欄位，加在最右邊，不影響既有欄位的順序。 */
+function ensureColumns_(sheet) {
+  const header = header_(sheet);
+  EXTRA_COLUMNS.forEach(function (name) {
+    if (header.indexOf(name) >= 0) return;
+    const c = sheet.getLastColumn() + 1;
+    if (c > sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns());
+    sheet.getRange(1, c).setValue(name);
+  });
+}
+
+/** 把文字類欄位設成純文字格式（Claude 用連接器寫入時也不會被轉成日期）。 */
 function formatTextColumns() {
   const sheet = sheet_();
   const header = header_(sheet);
@@ -114,6 +132,7 @@ function push_(incoming) {
   lock.waitLock(20000);
   try {
     const sheet = sheet_();
+    ensureColumns_(sheet);
     const header = header_(sheet);
     const existing = {};
     readRows_().forEach(function (r) { existing[r.obj.id] = r; });
@@ -177,7 +196,7 @@ function writeRow_(sheet, rowNumber, values) {
 function writeRows_(sheet, startRow, rows) {
   const header = header_(sheet);
   const range = sheet.getRange(startRow, 1, rows.length, header.length);
-  // 時間、id 等欄位先設成純文字，再寫值
+  // 先設成純文字，再寫值
   TEXT_COLUMNS.forEach(function (name) {
     const c = header.indexOf(name);
     if (c >= 0) sheet.getRange(startRow, c + 1, rows.length, 1).setNumberFormat('@');

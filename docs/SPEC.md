@@ -33,7 +33,7 @@ GitHub Actions ─┘               │                          ^
 
 | 分頁 | 用途 | 主要欄位 |
 | --- | --- | --- |
-| items | 記事、任務、行程、鬧鐘全放這裡 | id、type（note / task / event / alarm）、title、body、tags、start_at、end_at、all_day、remind_at、repeat（RRULE 重複規則，例：FREQ=WEEKLY;BYDAY=MO）、done、pinned（釘在通知欄）、source（app / claude / actions）、feed_id、created_at、updated_at、deleted |
+| items | 記事、任務、行程、鬧鐘全放這裡 | id、type（note / task / event / alarm）、title、body、tags、start_at、end_at、all_day、remind_at、repeat（RRULE 重複規則，例：FREQ=WEEKLY;BYDAY=MO）、done、pinned（釘在通知欄）、source（app / claude / actions）、feed_id、created_at、updated_at、deleted、color（便條底色，可空白） |
 | feed | 抓到的演唱會與特價消息 | id、kind（concert / deal）、dedupe_key（去重用）、title、artist_or_brand、venue、event_date、sale_start、deal_start、deal_end、price、url、source_name、first_seen、stage（new / news_sent / start_sent）、updated_at、deleted |
 | mutes | 「沒興趣」封鎖清單 | id、scope（event / artist / brand）、value、created_at、updated_at、deleted |
 | watch | 要追蹤的來源與關鍵字 | id、kind、keyword（例：三商巧福）、region（雙北）、enabled、updated_at、deleted |

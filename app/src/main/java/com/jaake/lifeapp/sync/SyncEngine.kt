@@ -4,8 +4,10 @@ import android.content.Context
 import com.jaake.lifeapp.Store
 import com.jaake.lifeapp.data.Db
 import com.jaake.lifeapp.data.Item
+import com.jaake.lifeapp.data.Recurrence
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
+import com.jaake.lifeapp.reminder.ReminderNotifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -16,54 +18,74 @@ import org.json.JSONObject
  * 衝突規則：同一筆兩邊都改過，以 updated_at 較晚的為準；被蓋掉的版本存進衝突紀錄。
  */
 object SyncEngine {
-    data class Status(val running: Boolean = false, val lastAt: String = "", val message: String = "尚未同步")
+    data class Status(
+        val running: Boolean = false,
+        val lastAt: String = "",
+        val message: String = "尚未同步",
+        val failed: Boolean = false,
+        val configured: Boolean = false,
+    )
 
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status
 
     private val lock = Any()
 
+    /** 上一次「成功的」同步是什麼時候開始的；在那之前提出的同步要求就不用再跑 */
+    @Volatile private var lastSuccessStartedAt = 0L
+
     fun loadStatus(context: Context) {
         val p = Store.prefs(context)
         _status.value = Status(
             lastAt = p.getString(KEY_LAST_AT, "").orEmpty(),
             message = p.getString(KEY_LAST_MSG, "尚未同步").orEmpty(),
+            failed = p.getBoolean(KEY_LAST_FAILED, false),
+            configured = ApiConfig.isSet(context),
         )
     }
 
-    /** 回傳 true 表示成功。網路類錯誤會丟出 IOException 讓 WorkManager 重試。 */
-    fun sync(context: Context): Boolean = synchronized(lock) {
+    /**
+     * 回傳 true 表示成功。
+     * @param requestedAt 提出要求的時間。連續勾 5 個任務會排 5 次同步，但第一次就全部送完了，後面的直接略過。
+     */
+    fun sync(context: Context, requestedAt: Long = Long.MAX_VALUE): Boolean = synchronized(lock) {
         if (!ApiConfig.isSet(context)) {
-            finish(context, "未設定 API 網址與金鑰")
+            // 沒設定同步就是單機使用，不是錯誤
+            _status.value = Status()
             return false
         }
-        _status.value = _status.value.copy(running = true)
+        if (requestedAt < lastSuccessStartedAt) return true
+        val startedAt = System.currentTimeMillis()
+        _status.value = _status.value.copy(running = true, configured = true)
         try {
             val api = ApiClient(ApiConfig.url(context), ApiConfig.key(context))
             val db = Db.get(context)
             var pushed = 0
             var conflicts = 0
             // 推送期間如果又有新修改，最多再推兩輪
-            repeat(3) {
+            for (round in 0 until 3) {
                 val dirty = db.all().filter { it.dirty }
-                if (dirty.isEmpty()) return@repeat
+                if (dirty.isEmpty()) break
                 val r = push(api, db, dirty)
                 pushed += r.first
                 conflicts += r.second
             }
             val pulled = pull(api, db)
             val msg = buildString {
-                append("成功：上傳 $pushed 筆，試算表共 $pulled 筆")
-                if (conflicts > 0) append("，衝突 $conflicts 筆（見衝突紀錄）")
+                append("上傳 $pushed 筆，試算表共 ${pulled.total} 筆")
+                if (conflicts > 0) append("，衝突 $conflicts 筆")
+                if (pulled.suspicious) append("。試算表突然變成空的，已保留手機上的資料，請檢查 items 分頁")
             }
             Store.appendLog(context, Store.KEY_SYNC_LOG, msg)
-            finish(context, msg)
+            finish(context, msg, failed = pulled.suspicious)
             Repo.afterChange(context, requestSync = false)
+            pulled.justDue.forEach { (item, at) -> ReminderNotifier.show(context, item, at, missed = true) }
+            lastSuccessStartedAt = startedAt
             return true
         } catch (e: Exception) {
-            val msg = "失敗：${e.message ?: e.javaClass.simpleName}"
-            Store.appendLog(context, Store.KEY_SYNC_LOG, msg)
-            finish(context, msg)
+            val msg = e.message ?: e.javaClass.simpleName
+            Store.appendLog(context, Store.KEY_SYNC_LOG, "失敗：$msg")
+            finish(context, msg, failed = true)
             throw e
         }
     }
@@ -77,55 +99,91 @@ object SyncEngine {
         val results = res.optJSONArray("results") ?: JSONArray()
         val sentById = dirty.associateBy { it.item.id }
         var conflicts = 0
-        for (i in 0 until results.length()) {
-            val r = results.getJSONObject(i)
-            val id = r.getString("id")
-            val sent = sentById[id] ?: continue
-            val current = db.get(id)
-            // 推送途中使用者又改了同一筆：保留本機新版本，下一輪再推
-            val unchanged = current != null && current.item.updatedAt == sent.item.updatedAt
-            when (r.optString("status")) {
-                "inserted", "updated" -> {
-                    r.optJSONObject("overwritten")?.let {
-                        db.addConflict(id, Item.fromJson(it), "local")
-                        conflicts++
+        db.transaction {
+            for (i in 0 until results.length()) {
+                val r = results.getJSONObject(i)
+                val id = r.getString("id")
+                val sent = sentById[id] ?: continue
+                val current = db.get(id) ?: continue
+                // 推送途中使用者又改了同一筆：保留本機新版本，下一輪再推
+                val unchanged = current.item == sent.item
+                when (r.optString("status")) {
+                    "inserted", "updated" -> {
+                        r.optJSONObject("overwritten")?.let {
+                            val lost = fromServer(it, sent.item)
+                            if (!lost.sameContent(sent.item)) {
+                                db.addConflict(id, lost, "local")
+                                conflicts++
+                            }
+                        }
+                        db.put(current.item, dirty = !unchanged, base = sent.item.updatedAt)
                     }
-                    if (unchanged) db.put(current!!.item, dirty = false, base = sent.item.updatedAt)
-                    else if (current != null) db.put(current.item, dirty = true, base = sent.item.updatedAt)
-                }
-                "rejected" -> {
-                    val server = Item.fromJson(r.getJSONObject("server"))
-                    db.addConflict(id, sent.item, "server")
-                    conflicts++
-                    if (unchanged) db.put(server, dirty = false, base = server.updatedAt)
+                    "rejected" -> {
+                        val server = fromServer(r.getJSONObject("server"), sent.item)
+                        if (!server.sameContent(sent.item)) {
+                            db.addConflict(id, sent.item, "server")
+                            conflicts++
+                        }
+                        if (unchanged) db.put(server, dirty = false, base = server.updatedAt)
+                    }
                 }
             }
         }
         return results.length() to conflicts
     }
 
-    private fun pull(api: ApiClient, db: Db): Int {
+    private class Pulled(val total: Int, val suspicious: Boolean, val justDue: List<Pair<Item, Long>>)
+
+    private fun pull(api: ApiClient, db: Db): Pulled {
         val res = api.call("pull")
-        val arr = res.optJSONArray("rows") ?: JSONArray()
+        // 回應缺少 rows 時不能當成「試算表是空的」，否則會把手機資料全刪掉
+        val arr = res.optJSONArray("rows") ?: throw ApiClient.RetryableException("回應缺少 rows")
+        val now = Times.now()
         val serverIds = HashSet<String>()
-        for (i in 0 until arr.length()) {
-            val s = Item.fromJson(arr.getJSONObject(i))
-            if (s.id.isBlank()) continue
-            serverIds += s.id
-            val local = db.get(s.id)
-            if (local == null || !local.dirty) db.put(s, dirty = false, base = s.updatedAt)
+        val justDue = ArrayList<Pair<Item, Long>>()
+        var suspicious = false
+        db.transaction {
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val id = o.optString("id")
+                if (id.isBlank()) continue
+                serverIds += id
+                val local = db.get(id)
+                if (local != null && local.dirty) continue
+                val s = fromServer(o, local?.item)
+                if (local?.item == s && local.base == s.updatedAt) continue
+                db.put(s, dirty = false, base = s.updatedAt)
+                // 剛新增或改了提醒時間，但同步到手機時已經過了（例如請 Claude「一分鐘後提醒我」）
+                if (local?.item?.remindAt != s.remindAt) {
+                    Recurrence.nextTrigger(s, now.minusMinutes(LATE_MINUTES))
+                        ?.takeIf { !it.isAfter(now) }
+                        ?.let { justDue += s to it.toInstant().toEpochMilli() }
+                }
+            }
+            // 試算表上整列被刪掉（不是設 deleted）的資料，本機也拿掉
+            val vanished = db.all().filter { !it.dirty && it.base != null && it.item.id !in serverIds }
+            // 整張表突然變空，比較可能是分頁被清空或標題列壞掉，不跟著刪
+            suspicious = serverIds.isEmpty() && vanished.size > 1
+            if (!suspicious) vanished.forEach { db.delete(it.item.id) }
         }
-        // 試算表上整列被刪掉（不是設 deleted）的資料，本機也拿掉
-        db.all().filter { !it.dirty && it.base != null && it.item.id !in serverIds }.forEach { db.delete(it.item.id) }
-        return serverIds.size
+        return Pulled(serverIds.size, suspicious, justDue)
     }
 
-    private fun finish(context: Context, msg: String) {
+    /** 試算表還沒有 color 欄位時，保留手機上選的顏色。 */
+    private fun fromServer(o: JSONObject, local: Item?): Item =
+        Item.fromJson(o).let { if (o.has("color") || local == null) it else it.copy(color = local.color) }
+
+    private fun finish(context: Context, msg: String, failed: Boolean) {
         val now = Times.nowIso()
-        Store.prefs(context).edit().putString(KEY_LAST_AT, now).putString(KEY_LAST_MSG, msg).apply()
-        _status.value = Status(running = false, lastAt = now, message = msg)
+        // 失敗時保留「上次成功」的時間，使用者才知道資料新到什麼時候
+        val lastAt = if (failed) _status.value.lastAt else now
+        Store.prefs(context).edit()
+            .putString(KEY_LAST_AT, lastAt).putString(KEY_LAST_MSG, msg).putBoolean(KEY_LAST_FAILED, failed).apply()
+        _status.value = Status(running = false, lastAt = lastAt, message = msg, failed = failed, configured = true)
     }
 
     private const val KEY_LAST_AT = "sync_last_at"
     private const val KEY_LAST_MSG = "sync_last_msg"
+    private const val KEY_LAST_FAILED = "sync_last_failed"
+    private const val LATE_MINUTES = 30L
 }

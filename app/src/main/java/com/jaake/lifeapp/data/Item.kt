@@ -22,6 +22,8 @@ data class Item(
     val createdAt: String = "",
     val updatedAt: String = "",
     val deleted: Boolean = false,
+    /** 便條底色的代號（見 ui/theme）；空字串代表預設。試算表沒有 color 欄位時只存在手機上。 */
+    val color: String = "",
 ) {
     val tagList: List<String>
         get() = tags.split(',', '，', '、').map { it.trim() }.filter { it.isNotEmpty() }
@@ -38,7 +40,23 @@ data class Item(
             else -> start
         }
 
-    val displayTitle: String get() = title.ifBlank { body.lineSequence().firstOrNull().orEmpty().take(40) }.ifBlank { "（無標題）" }
+    val displayTitle: String
+        get() = title.ifBlank {
+            body.lineSequence().map { Checklist.stripMarker(it).trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().take(40)
+        }.ifBlank { "（無標題）" }
+
+    /** 只有任務和鬧鐘有「完成／關閉」的概念。 */
+    val isFinished: Boolean get() = done && (type == TYPE_TASK || type == TYPE_ALARM)
+
+    /** 逾期：時間已過還沒完成的任務；整天的任務要到隔天才算逾期。 */
+    fun isOverdue(now: ZonedDateTime): Boolean {
+        if (type != TYPE_TASK || done) return false
+        val a = anchor ?: return false
+        return if (allDay) a.toLocalDate().isBefore(now.toLocalDate()) else a.isBefore(now)
+    }
+
+    /** 內容是否相同（不看修改時間）。 */
+    fun sameContent(o: Item): Boolean = copy(updatedAt = "", createdAt = "", source = "") == o.copy(updatedAt = "", createdAt = "", source = "")
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -58,8 +76,12 @@ data class Item(
         .put("created_at", createdAt)
         .put("updated_at", updatedAt)
         .put("deleted", deleted)
+        .put("color", color)
 
     companion object {
+        /** 試算表一格最多 50,000 字，超過整批都寫不進去，留一點餘裕 */
+        const val MAX_BODY = 45_000
+
         const val TYPE_NOTE = "note"
         const val TYPE_TASK = "task"
         const val TYPE_EVENT = "event"
@@ -74,7 +96,8 @@ data class Item(
 
         fun fromJson(o: JSONObject) = Item(
             id = o.optString("id"),
-            type = o.optString("type").ifBlank { TYPE_NOTE }.lowercase(),
+            // 看不懂的類別（例如打錯字）當成記事，否則這筆在任何畫面都不會出現
+            type = o.optString("type").trim().lowercase().takeIf { it in TYPE_LABELS } ?: TYPE_NOTE,
             title = o.optString("title"),
             body = o.optString("body"),
             tags = o.optString("tags"),
@@ -90,6 +113,7 @@ data class Item(
             createdAt = o.optString("created_at"),
             updatedAt = o.optString("updated_at"),
             deleted = bool(o.opt("deleted")),
+            color = o.optString("color"),
         )
 
         private fun bool(v: Any?): Boolean = when (v) {
