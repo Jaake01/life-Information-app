@@ -1,5 +1,6 @@
 package com.jaake.lifeapp
 
+import android.app.NotificationManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -75,6 +76,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
+        // 按通知上的按鈕打開 APP 時，系統不會自動收掉通知
+        if (intent.hasExtra(FeedNotifier.EXTRA_NOTIF_ID))
+            getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra(FeedNotifier.EXTRA_NOTIF_ID, 0))
         val id = intent.getStringExtra(EXTRA_OPEN_ID)
         val request = when {
             id != null -> LaunchRequest.Open(id)

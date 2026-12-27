@@ -305,14 +305,14 @@ private fun TimeSection(item: Item, onChange: (Item) -> Unit) {
                 Switch(item.allDay, { on ->
                     val s = item.start ?: Times.now()
                     onChange(
-                        if (on) item.copy(allDay = true, startAt = Times.format(s.toLocalDate().atStartOfDay(Times.zone)), endAt = item.end?.takeIf { it.toLocalDate() > s.toLocalDate() }?.let { Times.format(endOfDay(it)) }.orEmpty(), remindAt = "")
+                        if (on) item.copy(allDay = true, startAt = Times.format(s.toLocalDate().atStartOfDay(Times.zone)), endAt = item.lastDay?.takeIf { it.toLocalDate() > s.toLocalDate() }?.let { Times.format(endOfDay(it)) }.orEmpty(), remindAt = "")
                         else s.toLocalDate().atTime(9, 0).atZone(Times.zone).let { item.copy(allDay = false, startAt = Times.format(it), endAt = Times.format(it.plusHours(1))) }
                     )
                 })
             }
             EditorRow(R.drawable.ic_schedule, "開始") { WhenButtons(item.start, item.allDay) { onChange(moveStart(item, it)) } }
             EditorRow(R.drawable.ic_schedule, "結束") {
-                WhenButtons(item.end ?: item.start, item.allDay) { onChange(item.copy(endAt = Times.format(if (item.allDay) endOfDay(it) else it))) }
+                WhenButtons((if (item.allDay) item.lastDay else item.end) ?: item.start, item.allDay) { onChange(item.copy(endAt = Times.format(if (item.allDay) endOfDay(it) else it))) }
             }
         }
         else -> {

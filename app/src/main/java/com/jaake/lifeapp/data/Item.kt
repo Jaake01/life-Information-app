@@ -30,6 +30,9 @@ data class Item(
 
     val start: ZonedDateTime? get() = Times.parse(startAt)
     val end: ZonedDateTime? get() = Times.parse(endAt)
+
+    /** 顯示用的結束日：整天行程的結尾常存成隔天 00:00（特價、Claude 寫入的都是），最後一天其實是前一天 */
+    val lastDay: ZonedDateTime? get() = end?.let { e -> if (e.toLocalTime() == java.time.LocalTime.MIDNIGHT && start?.isBefore(e) == true) e.minusSeconds(1) else e }
     val remind: ZonedDateTime? get() = Times.parse(remindAt)
 
     /** 放在行事曆上的時間點：行程看開始時間，任務看到期（開始）或提醒，鬧鐘看提醒。 */

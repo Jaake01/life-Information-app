@@ -69,7 +69,7 @@ object FeedNotifier {
             .setAutoCancel(true)
             .addAction(0, "沒興趣這則", mutePi(context, notifId, 1, Mute.SCOPE_EVENT, f.dedupeKey, feedId))
             .addAction(0, "不再通知${f.brand}", mutePi(context, notifId, 2, Mute.SCOPE_BRAND, f.brand, feedId))
-            .addAction(0, calendar.first, activity(3, calendar.second))
+            .addAction(0, calendar.first, activity(3, calendar.second.putExtra(EXTRA_NOTIF_ID, notifId)))
             .build()
         try {
             context.getSystemService(NotificationManager::class.java).notify(notifId, n)

@@ -246,6 +246,12 @@ class AppFlowTest {
         assertEquals(1, notifications().size)
     }
 
+    @Test fun deal_event_shows_the_real_last_day() {
+        val e = FeedActions.calendarItemFor(emptyList(), deal("x"), today)
+        assertEquals(today.plusDays(4), e.lastDay!!.toLocalDate())
+        assertEquals(today, Item("1", startAt = "${today}T00:00:00+08:00", endAt = "${today}T23:59:59+08:00").lastDay!!.toLocalDate())
+    }
+
     @Test fun feed_status_text() {
         val f = deal("x")
         assertEquals("今天開始", f.status(today)); assertEquals("剩 2 天", f.status(today.plusDays(2)))

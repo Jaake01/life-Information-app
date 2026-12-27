@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jaake.lifeapp.AppPrefs
 import com.jaake.lifeapp.FeedNotifier
@@ -296,7 +297,7 @@ private fun Home(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 TABS.forEachIndexed { i, t ->
-                    NavigationBarItem(tab == i, { onTab(i) }, { Ico(if (tab == i) t.selectedIcon else t.icon) }, label = { Text(t.label, maxLines = 1, softWrap = false) })
+                    NavigationBarItem(tab == i, { onTab(i) }, { Ico(if (tab == i) t.selectedIcon else t.icon) }, label = { Text(t.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) })
                 }
             }
         },
