@@ -233,13 +233,13 @@ private fun DayCell(day: LocalDate, inMonth: Boolean, isToday: Boolean, isSelect
         )
         if (dots) Row(Modifier.padding(top = 3.dp).height(5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             // 一種類別一個點，不是一筆一個點
-            list.map { it.item.type }.distinct().take(4).forEach { Box(Modifier.size(5.dp).background(colors.of(it).strong, CircleShape)) }
+            list.map { colors.of(it.item).strong }.distinct().take(4).forEach { Box(Modifier.size(5.dp).background(it, CircleShape)) }
         } else BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 1.dp, vertical = 2.dp)) {
             val fit = (maxHeight / 16.dp).toInt()
             val show = if (list.size > fit) (fit - 1).coerceAtLeast(0) else list.size
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 list.take(show).forEach { o ->
-                    val a = colors.of(o.item.type)
+                    val a = colors.of(o.item)
                     Text(
                         o.item.displayTitle, Modifier.fillMaxWidth().height(15.dp).clip(MaterialTheme.shapes.extraSmall).background(a.container).padding(horizontal = 3.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 15.sp), color = a.onContainer, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
@@ -283,7 +283,7 @@ private fun TimeGrid(days: List<LocalDate>, items: List<Item>, now: ZonedDateTim
             whole.forEach { list ->
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     list.forEach { o ->
-                        val a = colors.of(o.item.type)
+                        val a = colors.of(o.item)
                         Text(
                             o.item.displayTitle,
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraSmall).background(a.container)
@@ -327,7 +327,7 @@ private fun TimeGrid(days: List<LocalDate>, items: List<Item>, now: ZonedDateTim
                     for (h in 0..23) HorizontalDivider(Modifier.offset(y = HOUR * h), color = scheme.outlineVariant.copy(alpha = 0.35f))
                     if (!single) Box(Modifier.fillMaxHeight().width(0.5.dp).background(scheme.outlineVariant.copy(alpha = 0.35f)))
                     blocks.forEach { b ->
-                        val a = colors.of(b.occ.item.type)
+                        val a = colors.of(b.occ.item)
                         val w = maxWidth / b.columns
                         val hgt = HOUR * ((b.endMin - b.startMin) / 60f)
                         Row(

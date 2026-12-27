@@ -57,7 +57,7 @@ class TodayWidget : AppWidgetProvider() {
                 row.setTextViewText(R.id.row_time, time)
                 row.setTextViewText(R.id.row_title, item.displayTitle)
                 row.setInt(R.id.row_bar, "setBackgroundResource", when (item.type) {
-                    Item.TYPE_EVENT -> R.drawable.widget_bar_event
+                    Item.TYPE_EVENT -> if (item.feedId.isNotBlank()) R.drawable.widget_bar_deal else R.drawable.widget_bar_event
                     Item.TYPE_ALARM -> R.drawable.widget_bar_alarm
                     Item.TYPE_NOTE -> R.drawable.widget_bar_note
                     else -> R.drawable.widget_bar_task

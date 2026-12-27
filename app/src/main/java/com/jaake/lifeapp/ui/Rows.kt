@@ -48,7 +48,7 @@ import java.time.ZonedDateTime
 @Composable
 fun AgendaRow(o: Occurrence, day: LocalDate, now: ZonedDateTime, actions: AppActions, modifier: Modifier = Modifier) {
     val item = o.item
-    val accent = LocalAppColors.current.of(item.type)
+    val accent = LocalAppColors.current.of(item)
     val over = when {
         item.allDay -> day.isBefore(now.toLocalDate())
         item.type == Item.TYPE_TASK -> false // 沒做完的任務不淡化
@@ -95,7 +95,7 @@ fun AgendaRow(o: Occurrence, day: LocalDate, now: ZonedDateTime, actions: AppAct
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TaskRow(item: Item, now: ZonedDateTime, actions: AppActions, modifier: Modifier = Modifier) {
-    val accent = LocalAppColors.current.of(item.type)
+    val accent = LocalAppColors.current.of(item)
     Row(
         modifier
             .fillMaxWidth()

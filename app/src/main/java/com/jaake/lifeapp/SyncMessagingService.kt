@@ -28,6 +28,10 @@ class SyncMessagingService : FirebaseMessagingService() {
         )
 
         if (type == "sync") SyncScheduler.requestSync(this)
+        if (type == "feed") {
+            FeedNotifier.show(this, data)
+            SyncScheduler.requestSync(this)
+        }
     }
 
     override fun onNewToken(token: String) {

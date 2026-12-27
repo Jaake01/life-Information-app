@@ -45,7 +45,7 @@ data class AppPrefs(
                 monthStyle = enum(p, "monthStyle", d.monthStyle),
                 sundayFirst = p.getBoolean("sundayFirst", d.sundayFirst),
                 showLunar = p.getBoolean("showLunar", d.showLunar),
-                startTab = p.getInt("startTab", d.startTab).coerceIn(0, 3),
+                startTab = p.getInt("startTab", d.startTab).coerceIn(0, MainActivity.TAB_FEED),
                 snoozeMinutes = p.getInt("snoozeMinutes", d.snoozeMinutes),
                 eventLeadMinutes = p.getInt("eventLeadMinutes", d.eventLeadMinutes),
                 hideOnLockScreen = p.getBoolean("hideOnLockScreen", d.hideOnLockScreen),

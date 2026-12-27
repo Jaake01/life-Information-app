@@ -1,5 +1,6 @@
 package com.jaake.lifeapp.ui
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -45,20 +46,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jaake.lifeapp.AppPrefs
+import com.jaake.lifeapp.FeedNotifier
 import com.jaake.lifeapp.LaunchRequest
 import com.jaake.lifeapp.MainActivity
 import com.jaake.lifeapp.R
 import com.jaake.lifeapp.data.Checklist
+import com.jaake.lifeapp.data.Db
+import com.jaake.lifeapp.data.FeedActions
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
+import com.jaake.lifeapp.data.Mute
 import com.jaake.lifeapp.data.RRule
 import com.jaake.lifeapp.data.Recurrence
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
+import com.jaake.lifeapp.sync.ApiConfig
 import com.jaake.lifeapp.sync.SyncEngine
+import com.jaake.lifeapp.sync.SyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -69,6 +80,7 @@ private val TABS = listOf(
     Tab("記事", R.drawable.ic_sticky_note_2, R.drawable.ic_sticky_note_2_fill),
     Tab("待辦", R.drawable.ic_task_alt, R.drawable.ic_task_alt_fill),
     Tab("行事曆", R.drawable.ic_calendar_month, R.drawable.ic_calendar_month_fill),
+    Tab("特價", R.drawable.ic_sell, R.drawable.ic_sell_fill),
 )
 
 private const val SEP = "\n"
@@ -151,6 +163,19 @@ fun LifeApp() {
         }
 
         override fun share(item: Item) = shareText(context, item)
+
+        override fun muteFeed(f: FeedEntry, scope: String) {
+            val value = if (scope == Mute.SCOPE_BRAND) f.brand else f.dedupeKey
+            val app = context.applicationContext
+            val removed = FeedActions.relatedItems(Repo.items.value, Repo.feed.value, scope, value, f.id)
+            Repo.background { FeedActions.muteNow(app, scope, value, f.id) }
+            app.getSystemService(NotificationManager::class.java).cancel(FeedNotifier.notifId(f.id))
+            say(if (scope == Mute.SCOPE_BRAND) "不再通知「${f.brand}」" else "已略過這則", "復原") {
+                Repo.background { FeedActions.unmuteNow(app, scope, value, removed) }
+            }
+        }
+
+        override fun feedToCalendar(f: FeedEntry) = open(FeedActions.calendarItemFor(Repo.items.value, f))
     }
 
     val editing = Routes.EDITOR in stack
@@ -161,10 +186,12 @@ fun LifeApp() {
             return@LaunchedEffect
         }
         when (val r = request) {
-            is LaunchRequest.Open -> if (!editing) withContext(Dispatchers.IO) { Repo.get(context, r.id) }?.takeIf { !it.deleted }?.let { actions.open(it) }
+            is LaunchRequest.Open -> if (!editing) findOrSync(context, r.id) { say("正在同步這一筆…") }?.let { actions.open(it) }
                 ?: say("找不到這一筆，可能已經刪除")
             is LaunchRequest.QuickAdd -> actions.quickAdd(r.type)
             is LaunchRequest.NewNote -> actions.create(r.item)
+            // 同步後本機可能已有完整的消息資料（含日期），優先用它
+            is LaunchRequest.AddFeed -> actions.feedToCalendar(withContext(Dispatchers.IO) { Db.get(context).feed() }.firstOrNull { it.id == r.entry.id } ?: r.entry)
             is LaunchRequest.Tab -> { stackText = ""; tab = r.index }
             null -> Unit
         }
@@ -234,6 +261,15 @@ fun LifeApp() {
     }
 }
 
+/** 特價通知比同步先到：點「查看行程」時手機可能還沒有這一筆，等同步帶進來 */
+private suspend fun findOrSync(context: Context, id: String, onWait: () -> Unit): Item? {
+    withContext(Dispatchers.IO) { Db.get(context).get(id)?.item }?.let { return it.takeIf { x -> !x.deleted } }
+    if (!ApiConfig.isSet(context)) return null
+    onWait()
+    SyncScheduler.requestSync(context)
+    return withTimeoutOrNull(20_000) { Repo.items.mapNotNull { list -> list.firstOrNull { it.id == id } }.first() }
+}
+
 private fun sameItem(json: String, id: String) = runCatching { JSONObject(json).getString("id") == id }.getOrDefault(false)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -260,12 +296,12 @@ private fun Home(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 TABS.forEachIndexed { i, t ->
-                    NavigationBarItem(tab == i, { onTab(i) }, { Ico(if (tab == i) t.selectedIcon else t.icon) }, label = { Text(t.label) })
+                    NavigationBarItem(tab == i, { onTab(i) }, { Ico(if (tab == i) t.selectedIcon else t.icon) }, label = { Text(t.label, maxLines = 1, softWrap = false) })
                 }
             }
         },
         floatingActionButton = {
-            FloatingActionButton({
+            if (tab != MainActivity.TAB_FEED) FloatingActionButton({
                 when (tab) {
                     1 -> actions.create(Repo.newItem(Item.TYPE_NOTE))
                     3 -> actions.quickAdd(Item.TYPE_EVENT, calendarDate)
@@ -281,6 +317,7 @@ private fun Home(
                     0 -> TodayScreen(items, now, actions)
                     1 -> NotesScreen(items, actions)
                     2 -> TodoScreen(items, now, actions)
+                    MainActivity.TAB_FEED -> FeedScreen(items, now, actions)
                     else -> CalendarScreen(items, now, calendarDate, onCalendarDate, actions)
                 }
             }

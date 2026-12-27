@@ -16,7 +16,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.jaake.lifeapp.data.Db
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
+import com.jaake.lifeapp.data.Mute
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
 import com.jaake.lifeapp.reminder.Ringing
@@ -26,6 +28,7 @@ import com.jaake.lifeapp.ui.AppActions
 import com.jaake.lifeapp.ui.CalMode
 import com.jaake.lifeapp.ui.CalendarScreen
 import com.jaake.lifeapp.ui.EditorScreen
+import com.jaake.lifeapp.ui.FeedScreen
 import com.jaake.lifeapp.ui.ItemMenuSheet
 import com.jaake.lifeapp.ui.LifeApp
 import com.jaake.lifeapp.ui.NotesScreen
@@ -91,6 +94,18 @@ class ScreensTest {
         Item("n6", Item.TYPE_NOTE, "公司停車位", "B2-117"),
     ).mapIndexed { i, x -> x.copy(updatedAt = Times.format(now.minusMinutes(i * 97L)), createdAt = iso(-9, 9)) }
 
+    private fun deal(id: String, brand: String, title: String, price: String, from: Long?, to: Long?, source: String, seen: Long) = FeedEntry(
+        id, "deal", "deal|$id", title, brand, price = price, url = "https://example.com/$id", sourceName = source, firstSeen = iso(seen, 10, 17),
+        dealStart = from?.let { "${today.plusDays(it)}" }.orEmpty(), dealEnd = to?.let { "${today.plusDays(it)}" }.orEmpty(),
+    )
+    private val deals = listOf(
+        deal("f1", "三商巧福", "三商巧福限時降價！半筋半肉牛肉麵 139 元，連賣 6 天", "119元、139元", 1, 6, "聯合新聞網", 0),
+        deal("f2", "八方雲集", "八方雲集鍋貼 10 顆 55 元，指定門市外帶限定", "55元", -2, 2, "食尚玩家", -3),
+        deal("f3", "路易莎", "路易莎會員日拿鐵買一送一，數量有限售完為止", "", null, null, "自由時報", -1),
+        deal("f4", "三商巧福", "三商巧福週年慶套餐優惠", "99元", -20, -13, "聯合新聞網", -21),
+    )
+    private val dealEvent = Item("d1", Item.TYPE_EVENT, "三商巧福 特價 119元、139元", "", "特價", iso(1, 0), iso(7, 0), allDay = true, remindAt = iso(1, 9), feedId = "f1", updatedAt = iso(0, 10))
+
     private val noop = object : AppActions {
         override fun open(item: Item) {}
         override fun menu(item: Item) {}
@@ -103,6 +118,8 @@ class ScreensTest {
         override fun quickAdd(type: String, date: LocalDate?) {}
         override fun go(route: String) {}
         override fun share(item: Item) {}
+        override fun muteFeed(f: FeedEntry, scope: String) {}
+        override fun feedToCalendar(f: FeedEntry) {}
     }
 
     private fun shot(name: String, dark: Boolean = false, palette: String = "pine", content: @Composable () -> Unit) {
@@ -115,7 +132,7 @@ class ScreensTest {
     }
 
     /** 整個 APP：上方列、分頁、底部導覽都在 */
-    private fun app(name: String, tab: Int, dark: Boolean = false, palette: String = "pine") {
+    private fun app(name: String, tab: Int, dark: Boolean = false, palette: String = "pine", items: List<Item> = this.items) {
         AppPrefs.update(ctx) { it.copy(startTab = tab) }
         val db = Db.get(ctx)
         db.all().forEach { db.delete(it.item.id) }
@@ -165,6 +182,17 @@ class ScreensTest {
     @Test fun settings_reminders() = settings(Routes.REMINDERS, "29-reminders", true)
     @Test fun settings_backup() = settings(Routes.BACKUP, "30-backup")
     @Test fun settings_logs() = settings(Routes.LOGS, "31-logs")
+
+    @Test fun deals_light() { Db.get(ctx).replaceFeedAndMutes(deals, emptyList()); app("36-deals", 4, items = items + dealEvent) }
+    @Test fun deals_dark() = shot("37-deals-dark", true) { FeedScreen(deals, emptyList(), items + dealEvent, today, noop) }
+    @Test fun deals_not_connected() = shot("38-deals-empty") { FeedScreen(emptyList(), emptyList(), items, today, noop) }
+    @Test fun calendar_with_deal() = shot("39-calendar-deal") { CalendarScreen(items + dealEvent, now, today.plusDays(1), {}, noop, CalMode.MONTH) }
+    @Test fun muted_list() {
+        Db.get(ctx).replaceFeedAndMutes(deals, listOf(Mute("m1", Mute.SCOPE_BRAND, "三商巧福"), Mute("m2", Mute.SCOPE_EVENT, "deal|f3")))
+        Repo.reload(ctx)
+        settings(Routes.MUTES, "40-mutes")
+    }
+    @Test @Config(qualifiers = "zh-rTW-w320dp-h568dp-mdpi", fontScale = 1.5f) fun deals_small_big_text() { Db.get(ctx).replaceFeedAndMutes(deals, emptyList()); app("41-deals-small", 4) }
 
     @Test fun empty_app() { SyncEngine.loadStatus(ctx); shot("32-empty-notes") { NotesScreen(emptyList(), noop) } }
 

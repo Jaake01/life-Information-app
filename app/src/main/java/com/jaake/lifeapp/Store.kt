@@ -19,6 +19,8 @@ object Store {
     const val KEY_FCM_LOG = "fcm_log"
     const val KEY_FCM_TOKEN = "fcm_token"
     const val KEY_TOPIC_OK = "topic_ok"
+    /** 上次同步時，Apps Script 有沒有特價功能（第 2 階段） */
+    const val KEY_FEED_READY = "feed_ready"
     private const val MAX_LOG_LINES = 100
 
     fun stringSet(context: Context, key: String): Set<String> =

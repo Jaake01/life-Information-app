@@ -11,12 +11,15 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.jaake.lifeapp.data.Db
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
+import com.jaake.lifeapp.data.Mute
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
 import com.jaake.lifeapp.sync.ApiConfig
@@ -47,6 +50,8 @@ class InteractionTest {
         MainActivity.launchRequest.value = null
         val db = Db.get(ctx)
         db.all().forEach { db.delete(it.item.id) }
+        db.outbox().forEach { db.removeOutbox(it.getString("id")) }
+        db.replaceFeedAndMutes(emptyList(), emptyList())
         Repo.reload(ctx)
     }
 
@@ -70,6 +75,46 @@ class InteractionTest {
         waitText("復原")
         rule.onNodeWithText("復原").performClick()
         waitFor("復原") { !items().single().done }
+    }
+
+    private fun openDeals() {
+        val d = Times.now().toLocalDate()
+        val f = FeedEntry("f", "deal", "deal|f", "半筋半肉麵限時 139 元", "三商巧福", price = "139元", url = "https://x", dealStart = "$d", dealEnd = "${d.plusDays(4)}", firstSeen = Times.nowIso())
+        Db.get(ctx).replaceFeedAndMutes(listOf(f), emptyList())
+        Repo.saveNow(ctx, Item("d", Item.TYPE_EVENT, "三商巧福 特價", startAt = Times.format(Times.now()), allDay = true, feedId = "f"))
+        AppPrefs.update(ctx) { it.copy(startTab = MainActivity.TAB_FEED) }
+        start()
+        waitText("半筋半肉麵限時 139 元")
+    }
+
+    @Test fun dismiss_a_deal_and_undo() {
+        openDeals()
+        rule.onNodeWithText("沒興趣").performClick()
+        waitFor("卡片與行程消失") { rule.onAllNodesWithText("半筋半肉麵限時 139 元").fetchSemanticsNodes().isEmpty() && items().isEmpty() }
+        rule.onNodeWithText("復原").performClick()
+        waitText("半筋半肉麵限時 139 元")
+        waitFor("行程回來") { items().size == 1 }
+    }
+
+    @Test fun block_a_brand_then_restore_in_settings() {
+        openDeals()
+        rule.onNodeWithText("不再通知這家").performClick()
+        assertTrue(Repo.mutes.value.isEmpty()) // 先問過才封鎖
+        rule.onNodeWithText("不再通知").performClick()
+        waitFor("封鎖") { Repo.mutes.value.singleOrNull()?.let { it.scope == Mute.SCOPE_BRAND && it.value == "三商巧福" } == true }
+        rule.onNodeWithContentDescription("設定").performClick()
+        rule.onNodeWithText("沒興趣清單").performScrollTo().performClick()
+        waitText("整個品牌")
+        rule.onNodeWithText("恢復").performClick()
+        waitFor("恢復") { Repo.mutes.value.isEmpty() }
+    }
+
+    @Test fun add_dateless_deal_from_notification() {
+        start()
+        MainActivity.launchRequest.value = LaunchRequest.AddFeed(FeedEntry("g", "deal", "k", "買一送一", "八方雲集", url = "https://x"))
+        waitText("八方雲集 特價")
+        rule.onNodeWithText("儲存").performClick()
+        waitFor("存檔") { items().singleOrNull()?.feedId == "g" }
     }
 
     @Test fun leaving_editor_asks_before_discarding() {

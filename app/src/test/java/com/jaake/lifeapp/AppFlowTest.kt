@@ -10,7 +10,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.jaake.lifeapp.data.Backup
 import com.jaake.lifeapp.data.Db
+import com.jaake.lifeapp.data.FeedActions
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
+import com.jaake.lifeapp.data.Mute
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
 import com.jaake.lifeapp.reminder.ReminderNotifier
@@ -49,6 +52,10 @@ class AppFlowTest {
     private val sheet = LinkedHashMap<String, JSONObject>()
     private var beforeReply: (String) -> Unit = {}
     private var pullOverride: String? = null
+    /** null＝Apps Script 還是舊版，沒有特價功能 */
+    private var feed: List<FeedEntry>? = null
+    private val mutes = LinkedHashMap<String, JSONObject>()
+    private val actions = ArrayList<String>()
 
     @Before fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
@@ -60,10 +67,17 @@ class AppFlowTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val req = JSONObject(request.body.readUtf8())
                 val res = JSONObject().put("ok", true)
-                if (req.getString("action") == "push") res.put("results", push(req.getJSONArray("rows")))
+                val action = req.getString("action")
+                actions += action
+                if (action == "mute" || action == "unmute") {
+                    if (feed == null) return MockResponse().setBody("""{"ok":false,"error":"不認得的 action：$action"}""")
+                    if (action == "mute") mutes[req.getString("id")] = req
+                    else mutes.values.removeAll { it.getString("scope") == req.getString("scope") && it.getString("value") == req.getString("value") }
+                } else if (action == "push") res.put("results", push(req.getJSONArray("rows")))
                 else {
                     pullOverride?.let { return MockResponse().setBody(it) }
                     res.put("rows", JSONArray(sheet.values.map { JSONObject(it.toString()) }))
+                    feed?.let { f -> res.put("feed", JSONArray(f.map { it.toJson() })).put("mutes", JSONArray(mutes.values.toList())) }
                 }
                 beforeReply(req.getString("action"))
                 return MockResponse().setBody(res.toString())
@@ -142,9 +156,104 @@ class AppFlowTest {
 
     @Test fun database_from_newer_build_still_opens() {
         Repo.saveNow(ctx, Item("1", title = "舊資料"))
-        Db.get(ctx).writableDatabase.version = 2
+        Db.get(ctx).writableDatabase.version = 99
         Db.resetForTest()
         assertEquals("舊資料", row("1")!!.item.title)
+    }
+
+    @Test fun upgrading_from_version_1_keeps_data() {
+        val dir = ctx.createDeviceProtectedStorageContext()
+        dir.openOrCreateDatabase("life.db", Context.MODE_PRIVATE, null).use {
+            it.execSQL("CREATE TABLE items (id TEXT PRIMARY KEY, json TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 0, base TEXT)")
+            it.execSQL("CREATE TABLE conflicts (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL, lost_json TEXT NOT NULL, winner TEXT NOT NULL, recorded_at TEXT NOT NULL)")
+            it.execSQL("INSERT INTO items VALUES ('1', ?, 1, NULL)", arrayOf(Item("1", title = "0.1 版的資料").toJson().toString()))
+            it.version = 1
+        }
+        assertEquals("0.1 版的資料", row("1")!!.item.title)
+        assertTrue(row("1")!!.dirty)
+        assertTrue(Db.get(ctx).feed().isEmpty() && Db.get(ctx).outbox().isEmpty())
+    }
+
+    // ---------- 特價 ----------
+
+    private val today = Times.now().toLocalDate()
+    private fun deal(id: String, brand: String = "三商巧福") = FeedEntry(id, "deal", "deal|$id", "半筋半肉 139 元", brand, price = "139元", url = "https://x", dealStart = "$today", dealEnd = "${today.plusDays(4)}", firstSeen = Times.nowIso())
+    private fun dealItem(id: String, feedId: String, endInMin: Long = 5000) =
+        Item(id, Item.TYPE_EVENT, "特價", startAt = Times.format(inFuture(-9000)), endAt = Times.format(inFuture(endInMin)), allDay = true, feedId = feedId, updatedAt = Times.nowIso())
+
+    private fun syncDeals() {
+        feed = listOf(deal("f1"), deal("f2"), deal("f3", "八方雲集"))
+        listOf(dealItem("i1", "f1"), dealItem("i2", "f2", -100), dealItem("i3", "f3")).forEach { sheet[it.id] = it.toJson() }
+        connect()
+        SyncEngine.sync(ctx)
+    }
+
+    @Test fun muting_a_brand_offline_then_syncing() {
+        syncDeals()
+        assertEquals(3, Repo.feed.value.size)
+        FeedActions.muteNow(ctx, Mute.SCOPE_BRAND, "三商巧福", "f1")
+        // 還沒連網就有反應：行程拿掉（已結束的留著）、卡片隱藏、算進待同步
+        assertTrue(row("i1")!!.item.deleted); assertFalse(row("i2")!!.item.deleted); assertFalse(row("i3")!!.item.deleted)
+        assertEquals(1, Repo.feed.value.count { f -> Repo.mutes.value.none { it.matches(f) } })
+        assertEquals(2, Repo.pending.value)
+        actions.clear()
+        SyncEngine.sync(ctx)
+        assertEquals(listOf("push", "mute", "pull"), actions) // 行程先送，試算表才不會重複刪
+        assertTrue(sheet.getValue("i1").getBoolean("deleted"))
+        assertEquals("三商巧福", mutes.values.single().getString("value"))
+        assertEquals(0, Repo.pending.value); assertEquals(1, Repo.mutes.value.size)
+        assertTrue(Repo.conflicts.value.isEmpty())
+    }
+
+    @Test fun undoing_a_mute_restores_the_event() {
+        syncDeals()
+        val before = FeedActions.relatedItems(Repo.items.value, Repo.feed.value, Mute.SCOPE_EVENT, "deal|f1", "f1")
+        assertEquals(listOf("i1"), before.map { it.id })
+        FeedActions.muteNow(ctx, Mute.SCOPE_EVENT, "deal|f1", "f1")
+        SyncEngine.sync(ctx) // 已經送到試算表才按復原
+        assertEquals(1, mutes.size)
+        FeedActions.unmuteNow(ctx, Mute.SCOPE_EVENT, "deal|f1", before)
+        assertTrue(Repo.mutes.value.isEmpty()); assertFalse(row("i1")!!.item.deleted)
+        SyncEngine.sync(ctx)
+        assertTrue(mutes.isEmpty() && Repo.mutes.value.isEmpty())
+        assertFalse(sheet.getValue("i1").getBoolean("deleted"))
+    }
+
+    @Test fun old_apps_script_does_not_block_sync_or_lose_the_mute() {
+        syncDeals()
+        feed = null
+        FeedActions.muteNow(ctx, Mute.SCOPE_EVENT, "deal|f1", "f1")
+        Repo.saveNow(ctx, Item("n", title = "記事"))
+        SyncEngine.sync(ctx)
+        assertTrue("n" in sheet)
+        assertEquals(3, Repo.feed.value.size) // 舊版沒回 feed，手機上的留著
+        assertEquals(1, Db.get(ctx).outbox().size)
+        feed = listOf(deal("f1"))
+        SyncEngine.sync(ctx)
+        assertEquals(1, mutes.size); assertEquals(0, Repo.pending.value)
+    }
+
+    private val push = mapOf("feed_id" to "f9", "dedupe_key" to "deal|f9", "brand" to "三商巧福", "item_id" to "", "url" to "https://x", "title" to "🏷 三商巧福 特價 139元", "body" to "11/17–11/21｜半筋半肉 139 元")
+
+    @Test fun deal_notification_shows_once_and_respects_mutes() {
+        FeedNotifier.show(ctx, push)
+        FeedNotifier.show(ctx, push)
+        val n = notifications().single()
+        assertEquals("三商巧福 特價 139元", title(n))
+        assertEquals(listOf("沒興趣這則", "不再通知三商巧福", "加入行事曆"), n.actions.map { it.title.toString() })
+        FeedActions.muteNow(ctx, Mute.SCOPE_BRAND, "三商巧福", "f9")
+        FeedNotifier.show(ctx, push + ("feed_id" to "f10"))
+        assertEquals(1, notifications().size)
+    }
+
+    @Test fun feed_status_text() {
+        val f = deal("x")
+        assertEquals("今天開始", f.status(today)); assertEquals("剩 2 天", f.status(today.plusDays(2)))
+        assertEquals("最後一天", f.status(today.plusDays(4))); assertEquals("已結束", f.status(today.plusDays(5)))
+        assertEquals("明天開始", f.status(today.minusDays(1))); assertEquals("3 天後開始", f.status(today.minusDays(3)))
+        val open = f.copy(dealEnd = "")
+        assertEquals("進行中", open.status(today.plusDays(7))); assertTrue(open.isOver(today.plusDays(8)))
+        assertEquals("日期未定", f.copy(dealStart = "", dealEnd = "").status(today))
     }
 
     // ---------- 提醒 ----------

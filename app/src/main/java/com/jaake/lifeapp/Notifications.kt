@@ -10,6 +10,7 @@ object Notifications {
     const val CHANNEL_ALARM = "alarm"
     const val CHANNEL_REMINDER = "reminder"
     const val CHANNEL_PINNED = "pinned"
+    const val CHANNEL_FEED = "feed"
     /** 舊版測試用的類別，已移除 */
     private const val CHANNEL_SYNC_TEST_OLD = "sync_test"
 
@@ -43,7 +44,12 @@ object Notifications {
             setShowBadge(false)
         }
 
-        nm.createNotificationChannels(listOf(alarm, reminder, pinned))
+        val feed = NotificationChannel(CHANNEL_FEED, "特價消息", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "抓到新的特價時通知（開始當天的提醒走「提醒」）"
+            enableVibration(true)
+        }
+
+        nm.createNotificationChannels(listOf(alarm, reminder, pinned, feed))
         nm.deleteNotificationChannel(CHANNEL_SYNC_TEST_OLD)
     }
 }

@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.google.firebase.messaging.FirebaseMessaging
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.sync.SyncEngine
@@ -13,6 +14,7 @@ import com.jaake.lifeapp.sync.SyncScheduler
 import com.jaake.lifeapp.ui.LifeApp
 import com.jaake.lifeapp.ui.theme.LifeTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONObject
 
 /** 從 APP 外面進來要做的事：點通知、長按圖示的捷徑、小工具、別的 APP 分享文字 */
 sealed interface LaunchRequest {
@@ -20,12 +22,17 @@ sealed interface LaunchRequest {
     data class QuickAdd(val type: String) : LaunchRequest
     data class NewNote(val item: Item) : LaunchRequest
     data class Tab(val index: Int) : LaunchRequest
+    /** 特價通知按「加入行事曆」 */
+    data class AddFeed(val entry: FeedEntry) : LaunchRequest
 }
 
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_ID = "open_id"
         const val EXTRA_TAB = "tab"
+        const val TAB_FEED = 4
+        /** 一則特價消息的 JSON，打開預填好的新行程 */
+        const val EXTRA_ADD_FEED = "add_feed"
         const val ACTION_QUICK_ADD = "com.jaake.lifeapp.QUICK_ADD"
         const val ACTION_NEW_NOTE = "com.jaake.lifeapp.NEW_NOTE"
         const val EXTRA_TYPE = "type"
@@ -81,7 +88,8 @@ class MainActivity : ComponentActivity() {
                 if (text.isBlank() && subject.isBlank()) null
                 else LaunchRequest.NewNote(Repo.newItem(Item.TYPE_NOTE).copy(title = subject.take(200), body = text.take(Item.MAX_BODY)))
             }
-            intent.hasExtra(EXTRA_TAB) -> LaunchRequest.Tab(intent.getIntExtra(EXTRA_TAB, 0).coerceIn(0, 3))
+            intent.hasExtra(EXTRA_ADD_FEED) -> runCatching { FeedEntry.fromJson(JSONObject(intent.getStringExtra(EXTRA_ADD_FEED)!!)) }.getOrNull()?.let { LaunchRequest.AddFeed(it) }
+            intent.hasExtra(EXTRA_TAB) -> LaunchRequest.Tab(intent.getIntExtra(EXTRA_TAB, 0).coerceIn(0, TAB_FEED))
             else -> null
         }
         if (request != null) launchRequest.value = request

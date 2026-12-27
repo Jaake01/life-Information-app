@@ -41,8 +41,12 @@ data class AppColors(
     val task: Accent,
     val alarm: Accent,
     val note: Accent,
+    val deal: Accent,
     val holiday: Color,
 ) {
+    /** 特價消息建立的行程用綠色，其他依類別 */
+    fun of(item: Item): Accent = if (item.feedId.isNotBlank()) deal else of(item.type)
+
     fun of(type: String): Accent = when (type) {
         Item.TYPE_EVENT -> event
         Item.TYPE_TASK -> task
@@ -57,6 +61,7 @@ private val LightColors = AppColors(
     task = Accent(Color(0xFFB26A00), Color(0xFFFCE9CB), Color(0xFF6B3F00)),
     alarm = Accent(Color(0xFFC23B4B), Color(0xFFFBDFE1), Color(0xFF7D1826)),
     note = Accent(Color(0xFF7A55B0), Color(0xFFEBE2F8), Color(0xFF4A2B78)),
+    deal = Accent(Color(0xFF2E7D4F), Color(0xFFD9F0DF), Color(0xFF14502E)),
     holiday = Color(0xFFC23B4B),
 )
 
@@ -66,6 +71,7 @@ private val DarkColors = AppColors(
     task = Accent(Color(0xFFF0B45E), Color(0xFF4D3410), Color(0xFFFCE3BC)),
     alarm = Accent(Color(0xFFF2929C), Color(0xFF58252D), Color(0xFFFBD9DC)),
     note = Accent(Color(0xFFC3A6EE), Color(0xFF3E2D5C), Color(0xFFE9DDFB)),
+    deal = Accent(Color(0xFF8BD3A3), Color(0xFF1D4730), Color(0xFFCFF1DA)),
     holiday = Color(0xFFF2929C),
 )
 

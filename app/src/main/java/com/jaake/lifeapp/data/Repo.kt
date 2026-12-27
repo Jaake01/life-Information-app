@@ -35,6 +35,14 @@ object Repo {
     private val _conflicts = MutableStateFlow<List<Db.Conflict>>(emptyList())
     val conflicts: StateFlow<List<Db.Conflict>> = _conflicts
 
+    private val _feed = MutableStateFlow<List<FeedEntry>>(emptyList())
+    /** 資訊卡片（特價、之後的演唱會） */
+    val feed: StateFlow<List<FeedEntry>> = _feed
+
+    private val _mutes = MutableStateFlow<List<Mute>>(emptyList())
+    /** 沒興趣清單 */
+    val mutes: StateFlow<List<Mute>> = _mutes
+
     private val _pending = MutableStateFlow(0)
     /** 還沒同步上去的筆數 */
     val pending: StateFlow<Int> = _pending
@@ -54,8 +62,10 @@ object Repo {
         val (gone, alive) = rows.map { it.item }.partition { it.deleted }
         _items.value = alive
         _trash.value = gone.sortedByDescending { it.updatedAt }
-        _pending.value = rows.count { it.dirty }
+        _pending.value = rows.count { it.dirty } + db.outbox().size
         _conflicts.value = db.conflicts()
+        _feed.value = db.feed()
+        _mutes.value = db.mutes()
         _loaded.value = true
     }
 

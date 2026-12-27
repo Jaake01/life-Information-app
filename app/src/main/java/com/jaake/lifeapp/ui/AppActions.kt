@@ -1,5 +1,6 @@
 package com.jaake.lifeapp.ui
 
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
 import java.time.LocalDate
 
@@ -18,6 +19,10 @@ interface AppActions {
     fun quickAdd(type: String, date: LocalDate? = null)
     fun go(route: String)
     fun share(item: Item)
+    /** 特價卡片：沒興趣（這則或整個品牌） */
+    fun muteFeed(f: FeedEntry, scope: String)
+    /** 特價卡片：打開已建好的行程，或用這則消息新增一筆 */
+    fun feedToCalendar(f: FeedEntry)
 }
 
 object Routes {
@@ -29,6 +34,7 @@ object Routes {
     const val SYNC = "settings/sync"
     const val CONFLICTS = "settings/conflicts"
     const val TRASH = "settings/trash"
+    const val MUTES = "settings/mutes"
     const val BACKUP = "settings/backup"
     const val LOGS = "settings/logs"
 }

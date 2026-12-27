@@ -11,4 +11,5 @@
     <color name="type_task">#FFB26A00</color>
     <color name="type_alarm">#FFC23B4B</color>
     <color name="type_note">#FF7A55B0</color>
+    <color name="type_deal">#FF2E7D4F</color>
 </resources>

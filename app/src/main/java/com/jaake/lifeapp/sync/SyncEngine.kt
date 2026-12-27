@@ -3,7 +3,9 @@ package com.jaake.lifeapp.sync
 import android.content.Context
 import com.jaake.lifeapp.Store
 import com.jaake.lifeapp.data.Db
+import com.jaake.lifeapp.data.FeedEntry
 import com.jaake.lifeapp.data.Item
+import com.jaake.lifeapp.data.Mute
 import com.jaake.lifeapp.data.Recurrence
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
@@ -14,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 雙向同步：先把本機改過的推上去，再把試算表整份拉下來合併。
+ * 雙向同步：先把本機改過的推上去，再送出「沒興趣」請求，最後把試算表整份拉下來合併。
  * 衝突規則：同一筆兩邊都改過，以 updated_at 較晚的為準；被蓋掉的版本存進衝突紀錄。
  */
 object SyncEngine {
@@ -70,10 +72,13 @@ object SyncEngine {
                 pushed += r.first
                 conflicts += r.second
             }
-            val pulled = pull(api, db)
+            // 放在 items 之後送：本機先刪掉的行程已經上傳，試算表那邊就不會再刪一次而產生衝突
+            val outboxOk = sendOutbox(context, api, db)
+            val pulled = pull(context, api, db)
             val msg = buildString {
                 append("上傳 $pushed 筆，試算表共 ${pulled.total} 筆")
                 if (conflicts > 0) append("，衝突 $conflicts 筆")
+                if (!outboxOk) append("。「沒興趣」還沒送出，請確認 Apps Script 是最新版")
                 if (pulled.suspicious) append("。試算表突然變成空的，已保留手機上的資料，請檢查 items 分頁")
             }
             Store.appendLog(context, Store.KEY_SYNC_LOG, msg)
@@ -132,12 +137,40 @@ object SyncEngine {
         return results.length() to conflicts
     }
 
+    /**
+     * 送出「沒興趣」與恢復。Apps Script 是舊版或還沒執行 setupPhase2 時會被拒絕，
+     * 這不能擋住記事與行程的同步，所以留著下次再送。
+     */
+    private fun sendOutbox(context: Context, api: ApiClient, db: Db): Boolean {
+        db.outbox().forEach { m ->
+            try {
+                api.call(m.optString("action").ifBlank { "mute" }) {
+                    listOf("id", "scope", "value", "feed_id").forEach { put(it, m.optString(it)) }
+                }
+            } catch (e: ApiClient.RetryableException) {
+                Store.appendLog(context, Store.KEY_SYNC_LOG, "沒興趣未送出：${e.message}")
+                return false
+            }
+            db.outboxSent(m)
+        }
+        return true
+    }
+
     private class Pulled(val total: Int, val suspicious: Boolean, val justDue: List<Pair<Item, Long>>)
 
-    private fun pull(api: ApiClient, db: Db): Pulled {
+    private fun pull(context: Context, api: ApiClient, db: Db): Pulled {
         val res = api.call("pull")
         // 回應缺少 rows 時不能當成「試算表是空的」，否則會把手機資料全刪掉
         val arr = res.optJSONArray("rows") ?: throw ApiClient.RetryableException("回應缺少 rows")
+        // 第 2 階段的 Apps Script 才有 feed／mutes；舊版沒有就保留本機的
+        val feed = res.optJSONArray("feed")
+        val mutes = res.optJSONArray("mutes")
+        val hasFeed = feed != null && mutes != null
+        if (feed != null && mutes != null) db.replaceFeedAndMutes(
+            (0 until feed.length()).map { FeedEntry.fromJson(feed.getJSONObject(it)) }.filter { it.id.isNotBlank() },
+            (0 until mutes.length()).map { Mute.fromJson(mutes.getJSONObject(it)) }.filter { it.id.isNotBlank() },
+        )
+        Store.prefs(context).edit().putBoolean(Store.KEY_FEED_READY, hasFeed).apply()
         val now = Times.now()
         val serverIds = HashSet<String>()
         val justDue = ArrayList<Pair<Item, Long>>()

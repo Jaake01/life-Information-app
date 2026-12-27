@@ -170,7 +170,7 @@ private fun HealthBanner(onClick: () -> Unit) {
 
 @Composable
 private fun CountdownCard(item: Item, days: Long, onClick: () -> Unit) {
-    val accent = LocalAppColors.current.of(item.type)
+    val accent = LocalAppColors.current.of(item)
     val bg = noteTint(item.color, accent.container)
     val fg = if (item.color.isEmpty()) accent.onContainer else MaterialTheme.colorScheme.onSurface
     Surface(onClick, Modifier.width(150.dp), shape = MaterialTheme.shapes.medium, color = bg, contentColor = fg) {

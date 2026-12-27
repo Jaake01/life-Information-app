@@ -74,7 +74,9 @@ import com.jaake.lifeapp.R
 import com.jaake.lifeapp.Store
 import com.jaake.lifeapp.data.Backup
 import com.jaake.lifeapp.data.Db
+import com.jaake.lifeapp.data.FeedActions
 import com.jaake.lifeapp.data.Item
+import com.jaake.lifeapp.data.Mute
 import com.jaake.lifeapp.data.Repo
 import com.jaake.lifeapp.data.Times
 import com.jaake.lifeapp.sync.ApiClient
@@ -95,6 +97,7 @@ fun SettingsRoute(route: String, actions: AppActions, onBack: () -> Unit, say: (
     Routes.SYNC -> Page("同步", onBack) { SyncSettings(actions, say) }
     Routes.CONFLICTS -> Page("衝突紀錄", onBack) { Conflicts(say) }
     Routes.TRASH -> Page("垃圾桶", onBack) { Trash(say) }
+    Routes.MUTES -> Page("沒興趣清單", onBack) { Mutes(say) }
     Routes.BACKUP -> Page("備份與還原", onBack) { BackupSettings(say) }
     Routes.LOGS -> Page("診斷紀錄", onBack) { Logs(say) }
     else -> Page("設定", onBack) { SettingsHome(actions) }
@@ -153,6 +156,7 @@ private fun SettingsHome(actions: AppActions) {
     val s by SyncEngine.status.collectAsState()
     val conflicts by Repo.conflicts.collectAsState()
     val trash by Repo.trash.collectAsState()
+    val mutes by Repo.mutes.collectAsState()
     val prefs by AppPrefs.flow.collectAsState()
     val tick by MainActivity.resumeTick.collectAsState()
     val off = remember(tick) { Health.check(context).count { !it.ok } }
@@ -165,6 +169,7 @@ private fun SettingsHome(actions: AppActions) {
     nav(R.drawable.ic_notifications, "提醒", if (off > 0) "有 $off 項設定還沒開啟" else "都設定好了", Routes.REMINDERS, off > 0)
     nav(R.drawable.ic_sync, "同步", if (!s.configured) "未連接，資料只存在這支手機" else if (s.failed) "上次同步失敗" else "上次同步 ${Times.ago(Times.parse(s.lastAt))}", Routes.SYNC, s.failed)
     if (conflicts.isNotEmpty()) nav(R.drawable.ic_merge_type, "衝突紀錄", "${conflicts.size} 筆被蓋掉的版本可以還原", Routes.CONFLICTS)
+    if (mutes.isNotEmpty()) nav(R.drawable.ic_block, "沒興趣清單", "${mutes.size} 項特價不再通知", Routes.MUTES)
     nav(R.drawable.ic_delete, "垃圾桶", if (trash.isEmpty()) "沒有東西" else "${trash.size} 筆", Routes.TRASH)
     nav(R.drawable.ic_save, "備份與還原", "匯出成檔案，換手機時匯入", Routes.BACKUP)
     nav(R.drawable.ic_lab_profile, "診斷紀錄", "提醒沒響或同步異常時查看", Routes.LOGS)
@@ -190,7 +195,7 @@ fun AppearanceOptions(compact: Boolean = false) {
     if (compact) return
     ToggleRow("顯示農曆與節日", null, p.showLunar) { v -> set { it.copy(showLunar = v) } }
     ChoiceRow("一週從哪天開始", listOf(false to "週一", true to "週日"), p.sundayFirst) { v -> set { it.copy(sundayFirst = v) } }
-    ChoiceRow("打開 APP 時顯示", listOf(0 to "今天", 1 to "記事", 2 to "待辦", 3 to "行事曆"), p.startTab) { v -> set { it.copy(startTab = v) } }
+    ChoiceRow("打開 APP 時顯示", listOf(0 to "今天", 1 to "記事", 2 to "待辦", 3 to "行事曆", 4 to "特價"), p.startTab) { v -> set { it.copy(startTab = v) } }
 }
 
 @Composable
@@ -373,6 +378,26 @@ private fun Trash(say: (String) -> Unit) {
         }
     }
     if (trash.size > 200) Text("只顯示最近 200 筆", Modifier.padding(24.dp), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun Mutes(say: (String) -> Unit) {
+    val context = LocalContext.current
+    val mutes by Repo.mutes.collectAsState()
+    val feed by Repo.feed.collectAsState()
+    if (mutes.isEmpty()) return EmptyState(R.drawable.ic_block, "沒有封鎖任何特價", "在特價卡片按「沒興趣」或「不再通知」的，會列在這裡，隨時可以恢復。")
+    mutes.forEach { m ->
+        val brand = m.scope == Mute.SCOPE_BRAND
+        val name = if (brand) m.value else feed.firstOrNull { it.dedupeKey == m.value }?.title ?: m.value.removePrefix("deal|").replace('|', ' ')
+        SettingRow(R.drawable.ic_sell, name, if (brand) "整個品牌" else "只有這一則") {
+            TextButton({
+                val app = context.applicationContext
+                Repo.background { FeedActions.unmuteNow(app, m.scope, m.value) }
+                say("已恢復")
+            }) { Text("恢復") }
+        }
+    }
+    Text("恢復後，已經移除的特價行程可以到垃圾桶找回來。", Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 // ---------------- 備份 ----------------
