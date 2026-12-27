@@ -1,9 +1,5 @@
 package com.jaake.lifeapp
 
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Intent
-import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.jaake.lifeapp.sync.SyncScheduler
@@ -31,34 +27,16 @@ class SyncMessagingService : FirebaseMessagingService() {
             "📩 $type from $source${if (change.isNotEmpty()) "($change)" else ""}，延遲 $latency，優先權 $prio"
         )
 
-        if (Store.prefs(this).getBoolean(Store.KEY_SHOW_SYNC_NOTICE, false)) {
-            showTestNotice("收到同步訊號：延遲 $latency", "來源 $source，優先權 $prio")
-        }
         if (type == "sync") SyncScheduler.requestSync(this)
+        if (type == "feed") {
+            FeedNotifier.show(this, data)
+            SyncScheduler.requestSync(this)
+        }
     }
 
     override fun onNewToken(token: String) {
         Store.prefs(this).edit().putString(Store.KEY_FCM_TOKEN, token).apply()
         Store.appendLog(this, Store.KEY_FCM_LOG, "取得新的 FCM token")
-    }
-
-    private fun showTestNotice(title: String, text: String) {
-        Notifications.ensureChannels(this)
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val n = NotificationCompat.Builder(this, Notifications.CHANNEL_SYNC_TEST)
-            .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        try {
-            getSystemService(NotificationManager::class.java).notify(Notifications.ID_SYNC_TEST, n)
-        } catch (_: SecurityException) {
-        }
     }
 
     private fun prioName(p: Int) = when (p) {

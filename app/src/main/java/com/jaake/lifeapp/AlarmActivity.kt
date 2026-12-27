@@ -1,71 +1,91 @@
 package com.jaake.lifeapp
 
-import android.app.Activity
 import android.app.KeyguardManager
-import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.jaake.lifeapp.data.Repo
+import com.jaake.lifeapp.reminder.ReminderNotifier
 import com.jaake.lifeapp.reminder.ReminderScheduler
+import com.jaake.lifeapp.reminder.Ringing
+import com.jaake.lifeapp.ui.AlarmScreen
+import com.jaake.lifeapp.ui.theme.LifeTheme
 
-/** 鎖定畫面上也會顯示的鬧鐘畫面，按「停止」關掉鈴聲。 */
-class AlarmActivity : Activity() {
+/** 鎖定畫面上也會顯示的鬧鐘畫面。不用解鎖就能停止或稍後提醒。 */
+class AlarmActivity : ComponentActivity() {
     companion object {
-        const val EXTRA_FIRED_AT = "fired_at"
-        const val EXTRA_TITLE = "title"
-        const val EXTRA_NOTIFICATION_ID = "notification_id"
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_BODY = "body"
+
+        fun intent(context: Context, id: String, title: String, body: String, scheduledAt: Long): Intent =
+            Intent(context, AlarmActivity::class.java)
+                .setData(Uri.parse("lifeapp://alarm/$id"))
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_BODY, body)
+                .putExtra(ReminderScheduler.EXTRA_SCHEDULED_AT, scheduledAt)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false // 三鍵導覽列不要多一條白底
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
-            getSystemService(KeyguardManager::class.java)?.requestDismissKeyguard(this, null)
         } else {
             @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            )
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        AppPrefs.load(this)
+        if (savedInstanceState == null) accept(intent)
 
-        val scheduled = intent.getLongExtra(ReminderScheduler.EXTRA_SCHEDULED_AT, 0L)
-        val fired = intent.getLongExtra(EXTRA_FIRED_AT, 0L)
-        val diff = (fired - scheduled) / 1000.0
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(48, 48, 48, 48)
-        }
-        root.addView(TextView(this).apply {
-            text = "⏰ " + (intent.getStringExtra(EXTRA_TITLE) ?: "鬧鐘")
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
-            gravity = Gravity.CENTER
-        })
-        root.addView(TextView(this).apply {
-            text = "排定：${Store.fmt(scheduled)}\n實際：${Store.fmt(fired)}\n誤差：${"%+.1f".format(diff)} 秒"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            gravity = Gravity.CENTER
-            setPadding(0, 32, 0, 48)
-        })
-        root.addView(Button(this).apply {
-            text = "停止"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            setOnClickListener {
-                getSystemService(NotificationManager::class.java)
-                    .cancel(intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0))
-                finish()
+        setContent {
+            val ringing by ReminderNotifier.ringing.collectAsState()
+            // 全部停掉（包含從通知按停止）就關閉畫面
+            LaunchedEffect(ringing.isEmpty()) { if (ringing.isEmpty()) finish() }
+            BackHandler { } // 避免誤觸返回而找不到停止按鈕
+            LifeTheme {
+                AlarmScreen(
+                    ringing = ringing,
+                    snoozeDefault = AppPrefs.current.snoozeMinutes,
+                    locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true,
+                    onStop = { ringing.forEach { ReminderNotifier.dismiss(this, it.id) } },
+                    onSnooze = { minutes ->
+                        val ids = ringing.map { it.id }
+                        ids.forEach { ReminderNotifier.dismiss(this, it) }
+                        val app = applicationContext
+                        Repo.background { ids.forEach { ReminderScheduler.snooze(app, it, minutes) } }
+                    },
+                )
             }
-        })
-        setContentView(root)
+        }
+    }
+
+    /** 前一個鬧鐘還在響，下一個又到了：加進同一個畫面 */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        accept(intent)
+    }
+
+    private fun accept(intent: Intent) {
+        val id = intent.data?.lastPathSegment ?: return
+        ReminderNotifier.addRinging(
+            Ringing(
+                id, intent.getStringExtra(EXTRA_TITLE) ?: "鬧鐘", intent.getStringExtra(EXTRA_BODY).orEmpty(),
+                intent.getLongExtra(ReminderScheduler.EXTRA_SCHEDULED_AT, System.currentTimeMillis()),
+            )
+        )
     }
 }

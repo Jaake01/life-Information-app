@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_background">#FF0A0F0F</color>
+    <color name="widget_background">#FF141B1A</color>
+    <color name="widget_text">#FFE3EBE9</color>
+    <color name="widget_text_secondary">#FFA0ABA9</color>
+    <color name="widget_accent">#FF00504D</color>
+    <color name="widget_on_accent">#FFB8F5F0</color>
+    <color name="type_event">#FF8DB6F5</color>
+    <color name="type_task">#FFF0B45E</color>
+    <color name="type_alarm">#FFF2929C</color>
+    <color name="type_note">#FFC3A6EE</color>
+    <color name="type_deal">#FF8BD3A3</color>
+</resources>

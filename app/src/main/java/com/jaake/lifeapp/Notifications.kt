@@ -10,8 +10,9 @@ object Notifications {
     const val CHANNEL_ALARM = "alarm"
     const val CHANNEL_REMINDER = "reminder"
     const val CHANNEL_PINNED = "pinned"
-    const val CHANNEL_SYNC_TEST = "sync_test"
-    const val ID_SYNC_TEST = 2001
+    const val CHANNEL_FEED = "feed"
+    /** 舊版測試用的類別，已移除 */
+    private const val CHANNEL_SYNC_TEST_OLD = "sync_test"
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -43,12 +44,12 @@ object Notifications {
             setShowBadge(false)
         }
 
-        val syncTest = NotificationChannel(
-            CHANNEL_SYNC_TEST, "同步訊號（測試用）", NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = "收到 FCM 同步訊號時顯示，用來量延遲；可在設定頁關閉。"
+        val feed = NotificationChannel(CHANNEL_FEED, "特價消息", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "抓到新的特價時通知（開始當天的提醒走「提醒」）"
+            enableVibration(true)
         }
 
-        nm.createNotificationChannels(listOf(alarm, reminder, pinned, syncTest))
+        nm.createNotificationChannels(listOf(alarm, reminder, pinned, feed))
+        nm.deleteNotificationChannel(CHANNEL_SYNC_TEST_OLD)
     }
 }

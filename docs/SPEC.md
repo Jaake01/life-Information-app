@@ -33,7 +33,7 @@ GitHub Actions ─┘               │                          ^
 
 | 分頁 | 用途 | 主要欄位 |
 | --- | --- | --- |
-| items | 記事、任務、行程、鬧鐘全放這裡 | id、type（note / task / event / alarm）、title、body、tags、start_at、end_at、all_day、remind_at、repeat（RRULE 重複規則，例：FREQ=WEEKLY;BYDAY=MO）、done、pinned（釘在通知欄）、source（app / claude / actions）、feed_id、created_at、updated_at、deleted |
+| items | 記事、任務、行程、鬧鐘全放這裡 | id、type（note / task / event / alarm）、title、body、tags、start_at、end_at、all_day、remind_at、repeat（RRULE 重複規則，例：FREQ=WEEKLY;BYDAY=MO）、done、pinned（釘在通知欄）、source（app / claude / actions）、feed_id、created_at、updated_at、deleted、color（便條底色，可空白） |
 | feed | 抓到的演唱會與特價消息 | id、kind（concert / deal）、dedupe_key（去重用）、title、artist_or_brand、venue、event_date、sale_start、deal_start、deal_end、price、url、source_name、first_seen、stage（new / news_sent / start_sent）、updated_at、deleted |
 | mutes | 「沒興趣」封鎖清單 | id、scope（event / artist / brand）、value、created_at、updated_at、deleted |
 | watch | 要追蹤的來源與關鍵字 | id、kind、keyword（例：三商巧福）、region（雙北）、enabled、updated_at、deleted |
@@ -85,6 +85,7 @@ GitHub Actions ─┘               │                          ^
 - 起步：三商巧福。之後在 watch 加關鍵字就能追其他店。
 - 已查證：三商巧福特價常見但每次只有一週左右，例如 5 月週年慶到 5/20（https://udn.com/news/story/7270/9499445）、11/16–11/21 半筋半肉牛肉麵 139 元（https://www.mirrormedia.mg/external/setn_1939690）。這些消息主要出現在新聞和美食媒體；官網和 FB 還沒查。
 - 推論：用新聞關鍵字搜尋當來源比抓 FB 容易，每天抓一次就不會錯過。
+- 做法（第 2 階段決定）：來源用 Bing 新聞 RSS（有摘要、原始網址）加 Google 新聞 RSS（只有標題）；日期和價格用免費的文字規則判讀，不用 AI。2026-12-01 實測 Bing 摘要多半直接寫出「即日起至11月21日」這類期間。判讀不到日期時仍發第一次通知，但不排開始當天的提醒。GitHub Actions 透過 Apps Script 網頁 API 寫入（不另外申請 Sheets 授權），推播也由 Apps Script 發。細節見 docs/PHASE2_SETUP.md。
 - 第一次通知：發現特價消息時。第二次通知：特價開始當天早上（時間可設定），一樣由本機鬧鐘負責。
 - 特價期間顯示在行事曆上。
 

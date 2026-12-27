@@ -1,0 +1,46 @@
+name: 每日特價抓取
+
+on:
+  schedule:
+    # 每天台北時間 10:17（UTC 02:17）；新聞多在早上發，避開整點排隊
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只判讀、不寫入試算表也不通知'
+        type: boolean
+        default: false
+  pull_request:
+    paths: ['scrapers/**', '.github/workflows/deals.yml']
+
+concurrency:
+  group: deals
+  cancel-in-progress: false
+
+jobs:
+  deals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 單元測試
+        run: python -m unittest discover -s scrapers -v
+
+      # PR 只跑測試和試跑（不寫入），確認新聞來源還抓得到
+      - name: 試跑（不寫入）
+        if: github.event_name == 'pull_request' || inputs.dry_run
+        working-directory: scrapers
+        run: python deals.py --dry-run
+
+      - name: 抓取並寫入
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+        working-directory: scrapers
+        env:
+          LIFEAPP_API_URL: ${{ secrets.LIFEAPP_API_URL }}
+          LIFEAPP_API_KEY: ${{ secrets.LIFEAPP_API_KEY }}
+        run: python deals.py
