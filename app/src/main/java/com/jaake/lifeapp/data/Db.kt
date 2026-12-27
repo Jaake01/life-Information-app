@@ -37,6 +37,9 @@ class Db private constructor(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
+    /** 手機裝過較新的測試版（例如第 2 階段）再裝回來時，多出來的資料表留著就好；預設行為是直接當掉 */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
     /**
      * 「先讀再寫」的動作都包在這裡：畫面儲存和背景同步在不同執行緒，
      * 沒有鎖的話，同步剛讀完、使用者剛好存檔，就會被同步寫回的舊資料蓋掉。

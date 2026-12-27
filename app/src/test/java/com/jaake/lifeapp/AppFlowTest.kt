@@ -140,6 +140,13 @@ class AppFlowTest {
         assertThrows(IllegalArgumentException::class.java) { Backup.parse("{}") }
     }
 
+    @Test fun database_from_newer_build_still_opens() {
+        Repo.saveNow(ctx, Item("1", title = "舊資料"))
+        Db.get(ctx).writableDatabase.version = 2
+        Db.resetForTest()
+        assertEquals("舊資料", row("1")!!.item.title)
+    }
+
     // ---------- 提醒 ----------
 
     @Test fun no_more_than_100_alarms() {
