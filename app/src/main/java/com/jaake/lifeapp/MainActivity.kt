@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false // 三鍵導覽列不要多一條白底
         super.onCreate(savedInstanceState)
         AppPrefs.load(this)
         Notifications.ensureChannels(this)
